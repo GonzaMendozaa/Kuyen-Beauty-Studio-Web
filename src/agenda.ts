@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
-import { DIAS_RESERVABLES, PASO_MINUTOS, horarios, profesionales, servicios, type Servicio } from './data'
+import { useCallback, useSyncExternalStore } from 'react'
+import { DIAS_RESERVABLES, PASO_MINUTOS, horarios, profesionalesIniciales, servicios, type Profesional, type Servicio } from './data'
+
+/* Agenda del estudio: turnos + personal en un único almacén.
+   Hoy persiste en localStorage; en producción estas funciones pasan a Supabase
+   (ver docs/stack-recomendado.md) sin tocar las pantallas. */
 
 export interface Turno {
   id: string
@@ -13,9 +17,13 @@ export interface Turno {
   notas: string
   creado: number
   estado: 'confirmado' | 'cancelado'
+  /** web = reservado por la clienta en este dispositivo; demo = agenda de ejemplo; estudio = cargado por el equipo */
+  origen?: 'web' | 'demo' | 'estudio'
 }
 
-const KEY = 'kuyen.turnos.v1'
+const K_TURNOS = 'kuyen.turnos.v1'
+const K_PERSONAL = 'kuyen.personal.v1'
+const K_DEMO = 'kuyen.demo.v1'
 
 /* ---------- fechas locales (sin toISOString) ---------- */
 export const pad = (n: number) => String(n).padStart(2, '0')
@@ -23,6 +31,11 @@ export const isoLocal = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)
 export const desdeIso = (s: string) => {
   const [y, m, d] = s.split('-').map(Number)
   return new Date(y, m - 1, d)
+}
+export const sumarDias = (iso: string, n: number) => {
+  const d = desdeIso(iso)
+  d.setDate(d.getDate() + n)
+  return isoLocal(d)
 }
 export const aMin = (hhmm: string) => {
   const [h, m] = hhmm.split(':').map(Number)
@@ -35,104 +48,102 @@ export const fechaLarga = (iso: string) => {
   return t.charAt(0).toUpperCase() + t.slice(1)
 }
 
+export const duracionDe = (t: Turno) => servicios.find((s) => s.id === t.servicioId)?.duracion ?? 60
+export const esPropio = (t: Turno) => !t.origen || t.origen === 'web'
+
 /* ---------- persistencia ---------- */
-function leer(): Turno[] {
+function leer<T>(k: string, def: T): T {
   try {
-    const raw = localStorage.getItem(KEY)
-    return raw ? (JSON.parse(raw) as Turno[]) : []
+    const raw = localStorage.getItem(k)
+    return raw ? (JSON.parse(raw) as T) : def
   } catch {
-    return []
+    return def
   }
 }
-function guardar(t: Turno[]) {
+function escribir(k: string, v: unknown) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(t))
+    localStorage.setItem(k, JSON.stringify(v))
   } catch {
-    /* almacenamiento no disponible: la sesión sigue funcionando en memoria */
+    /* sin almacenamiento: sigue en memoria */
   }
 }
 
-let memoria: Turno[] = leer()
+interface Estado {
+  turnos: Turno[]
+  personal: Profesional[]
+}
+
+let estado: Estado = {
+  turnos: leer<Turno[]>(K_TURNOS, []),
+  personal: leer<Profesional[]>(K_PERSONAL, profesionalesIniciales).map((p) => ({
+    ...p,
+    dias: p.dias ?? [1, 2, 3, 4, 5, 6],
+    activo: p.activo ?? true,
+  })),
+}
 const oyentes = new Set<() => void>()
-const emitir = () => oyentes.forEach((f) => f())
+function set(n: Partial<Estado>) {
+  estado = { ...estado, ...n }
+  if (n.turnos) escribir(K_TURNOS, estado.turnos)
+  if (n.personal) escribir(K_PERSONAL, estado.personal)
+  oyentes.forEach((f) => f())
+}
+const suscribir = (f: () => void) => {
+  oyentes.add(f)
+  return () => {
+    oyentes.delete(f)
+  }
+}
 
-export function useTurnos() {
-  const [turnos, setTurnos] = useState<Turno[]>(memoria)
-  useEffect(() => {
-    const f = () => setTurnos([...memoria])
-    oyentes.add(f)
-    return () => {
-      oyentes.delete(f)
-    }
-  }, [])
+export const nuevoId = () => Math.random().toString(36).slice(2, 10)
+
+/* ---------- hook ---------- */
+export function useAgenda() {
+  const e = useSyncExternalStore(suscribir, () => estado)
 
   const agregar = useCallback((t: Omit<Turno, 'id' | 'creado' | 'estado'>) => {
-    const nuevo: Turno = { ...t, id: Math.random().toString(36).slice(2, 10), creado: Date.now(), estado: 'confirmado' }
-    memoria = [...memoria, nuevo]
-    guardar(memoria)
-    emitir()
+    const nuevo: Turno = { origen: 'web', ...t, id: nuevoId(), creado: Date.now(), estado: 'confirmado' }
+    set({ turnos: [...estado.turnos, nuevo] })
     return nuevo
   }, [])
-
   const cancelar = useCallback((id: string) => {
-    memoria = memoria.map((t) => (t.id === id ? { ...t, estado: 'cancelado' as const } : t))
-    guardar(memoria)
-    emitir()
+    set({ turnos: estado.turnos.map((t) => (t.id === id ? { ...t, estado: 'cancelado' as const } : t)) })
+  }, [])
+  const guardarProfesional = useCallback((p: Profesional) => {
+    const existe = estado.personal.some((x) => x.id === p.id)
+    set({ personal: existe ? estado.personal.map((x) => (x.id === p.id ? p : x)) : [...estado.personal, p] })
+  }, [])
+  const cambiarActivo = useCallback((id: string, activo: boolean) => {
+    set({ personal: estado.personal.map((x) => (x.id === id ? { ...x, activo } : x)) })
   }, [])
 
-  return { turnos, agregar, cancelar }
-}
-
-/* ---------- disponibilidad ----------
-   Simula la agenda del estudio: turnos ya tomados por otras clientas (deterministas por fecha)
-   más los reservados en este navegador. En producción esto viene del backend. */
-function hash(s: string) {
-  let h = 2166136261
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i)
-    h = Math.imul(h, 16777619)
+  return {
+    turnos: e.turnos,
+    personal: e.personal,
+    activos: e.personal.filter((p) => p.activo),
+    agregar,
+    cancelar,
+    guardarProfesional,
+    cambiarActivo,
   }
-  return h >>> 0
 }
+/** Alias usado por las pantallas de clienta. */
+export const useTurnos = useAgenda
 
-function ocupadosSimulados(fecha: string, profId: string): Array<[number, number]> {
-  const dia = desdeIso(fecha).getDay()
-  const h = horarios[dia]
-  if (!h) return []
+/* ---------- disponibilidad ---------- */
+export const profesionalesDe = (s: Servicio) => estado.personal.filter((p) => p.activo && p.categorias.includes(s.categoria))
+
+const trabaja = (p: Profesional, fecha: string) => p.dias.includes(desdeIso(fecha).getDay())
+
+function libresDe(fecha: string, servicio: Servicio, profId: string, ahora: Date): string[] {
+  const p = estado.personal.find((x) => x.id === profId)
+  const h = horarios[desdeIso(fecha).getDay()]
+  if (!p || !p.activo || !h || !trabaja(p, fecha)) return []
   const abre = aMin(h.abre)
   const cierra = aMin(h.cierra)
-  const res: Array<[number, number]> = []
-  let seed = hash(fecha + profId)
-  const cant = 2 + (seed % 4)
-  for (let i = 0; i < cant; i++) {
-    seed = hash(fecha + profId + i)
-    const slots = (cierra - abre) / PASO_MINUTOS
-    const ini = abre + (seed % slots) * PASO_MINUTOS
-    const dur = [30, 60, 60, 90][seed % 4]
-    res.push([ini, ini + dur])
-  }
-  return res
-}
-
-/** Profesionales que hacen este servicio. */
-export const profesionalesDe = (s: Servicio) => profesionales.filter((p) => p.categorias.includes(s.categoria))
-
-function libresDe(fecha: string, servicio: Servicio, turnos: Turno[], profId: string, ahora: Date): string[] {
-  const dia = desdeIso(fecha).getDay()
-  const h = horarios[dia]
-  if (!h) return []
-  const abre = aMin(h.abre)
-  const cierra = aMin(h.cierra)
-  const ocupados = [
-    ...ocupadosSimulados(fecha, profId),
-    ...turnos
-      .filter((t) => t.fecha === fecha && t.estado === 'confirmado' && (t.profesionalId ?? profId) === profId)
-      .map((t): [number, number] => {
-        const s = servicios.find((x) => x.id === t.servicioId)
-        const ini = aMin(t.hora)
-        return [ini, ini + (s?.duracion ?? 60)]
-      }),
-  ]
+  const ocupados = estado.turnos
+    .filter((t) => t.fecha === fecha && t.estado === 'confirmado' && t.profesionalId === profId)
+    .map((t): [number, number] => [aMin(t.hora), aMin(t.hora) + duracionDe(t)])
   const esHoy = fecha === isoLocal(ahora)
   const minimo = esHoy ? ahora.getHours() * 60 + ahora.getMinutes() + 60 : 0
   const libres: string[] = []
@@ -145,17 +156,17 @@ function libresDe(fecha: string, servicio: Servicio, turnos: Turno[], profId: st
   return libres
 }
 
-/** Horarios libres para una profesional, o para cualquiera que haga el servicio si profId es null. */
-export function horariosLibres(fecha: string, servicio: Servicio, turnos: Turno[], profId: string | null = null, ahora = new Date()): string[] {
+/** Horarios libres con una profesional, o con cualquiera que haga el servicio si profId es null. */
+export function horariosLibres(fecha: string, servicio: Servicio, profId: string | null = null, ahora = new Date()): string[] {
   const ids = profId ? [profId] : profesionalesDe(servicio).map((p) => p.id)
   const set = new Set<string>()
-  ids.forEach((id) => libresDe(fecha, servicio, turnos, id, ahora).forEach((h) => set.add(h)))
+  ids.forEach((id) => libresDe(fecha, servicio, id, ahora).forEach((x) => set.add(x)))
   return [...set].sort()
 }
 
-/** Para "primera disponible": qué profesional atiende en ese horario. */
-export function asignarProfesional(fecha: string, hora: string, servicio: Servicio, turnos: Turno[]) {
-  return profesionalesDe(servicio).find((p) => libresDe(fecha, servicio, turnos, p.id, new Date()).includes(hora)) ?? null
+/** Para "Cualquiera": quién atiende en ese horario. */
+export function asignarProfesional(fecha: string, hora: string, servicio: Servicio) {
+  return profesionalesDe(servicio).find((p) => libresDe(fecha, servicio, p.id, new Date()).includes(hora)) ?? null
 }
 
 export function diasReservables(hoy = new Date()) {
@@ -166,14 +177,73 @@ export function diasReservables(hoy = new Date()) {
 }
 
 /** Primer turno libre desde ahora, para el aviso del inicio. */
-export function proximoLibre(servicio: Servicio, turnos: Turno[]) {
-  const { ini } = diasReservables()
+export function proximoLibre(servicio: Servicio) {
+  const hoy = isoLocal(new Date())
   for (let i = 0; i < 14; i++) {
-    const d = new Date(ini)
-    d.setDate(d.getDate() + i)
-    const f = isoLocal(d)
-    const l = horariosLibres(f, servicio, turnos)
+    const f = sumarDias(hoy, i)
+    const l = horariosLibres(f, servicio)
     if (l.length) return { fecha: f, hora: l[0] }
   }
   return null
 }
+
+/** Minutos ocupados / minutos trabajables de una profesional en un día (0 a 1). null si no trabaja. */
+export function ocupacion(profId: string, fecha: string): number | null {
+  const p = estado.personal.find((x) => x.id === profId)
+  const h = horarios[desdeIso(fecha).getDay()]
+  if (!p || !h || !trabaja(p, fecha)) return null
+  const total = aMin(h.cierra) - aMin(h.abre)
+  const usados = estado.turnos
+    .filter((t) => t.fecha === fecha && t.estado === 'confirmado' && t.profesionalId === profId)
+    .reduce((acc, t) => acc + duracionDe(t), 0)
+  return Math.min(1, usados / total)
+}
+
+/* ---------- agenda de ejemplo ----------
+   Se genera una sola vez para que el panel del estudio y la reserva muestren la misma ocupación. */
+const CLIENTAS = [
+  ['Agustina Ferreyra', '11 5234-8817'], ['Micaela Benítez', '11 6612-0394'], ['Rocío Paz', '11 4478-2350'],
+  ['Florencia Godoy', '11 3391-7726'], ['Julieta Arce', '11 5870-1143'], ['Belén Sosa', '11 6025-4489'],
+  ['Carolina Méndez', '11 4183-9902'], ['Antonella Ríos', '11 3746-5518'], ['Pilar Ledesma', '11 5509-2267'],
+  ['Milagros Acosta', '11 6338-7054'], ['Guadalupe Vera', '11 4921-6630'], ['Natalia Correa', '11 5162-3398'],
+]
+
+function hash(s: string) {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return h >>> 0
+}
+
+function sembrarDemo() {
+  if (leer<boolean>(K_DEMO, false)) return
+  const hoy = isoLocal(new Date())
+  const nuevos: Turno[] = []
+  const pasado = new Date(0)
+  for (let i = 0; i < 21; i++) {
+    const fecha = sumarDias(hoy, i)
+    for (const p of estado.personal.filter((x) => x.activo)) {
+      const cant = 2 + (hash(fecha + p.id) % 4)
+      for (let k = 0; k < cant; k++) {
+        const r = hash(fecha + p.id + k)
+        const opciones = servicios.filter((s) => p.categorias.includes(s.categoria))
+        const s = opciones[r % opciones.length]
+        // se calcula sin el margen de "hoy" para que haya turnos también en horas ya pasadas
+        estado = { ...estado, turnos: [...estado.turnos, ...nuevos.splice(0)] }
+        const libres = libresDe(fecha, s, p.id, pasado)
+        if (!libres.length) continue
+        const hora = libres[(r >>> 3) % libres.length]
+        const [nombre, telefono] = CLIENTAS[(r >>> 5) % CLIENTAS.length]
+        nuevos.push({
+          id: nuevoId(), servicioId: s.id, profesionalId: p.id, fecha, hora, nombre, telefono,
+          email: '', notas: '', creado: Date.now(), estado: 'confirmado', origen: 'demo',
+        })
+      }
+    }
+  }
+  set({ turnos: [...estado.turnos, ...nuevos] })
+  escribir(K_DEMO, true)
+}
+sembrarDemo()

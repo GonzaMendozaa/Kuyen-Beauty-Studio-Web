@@ -46,6 +46,7 @@ export function Pie() {
       <div className="border-t border-papel/10">
         <p className="mx-auto max-w-[1240px] px-5 py-5 text-[13px] text-papel/55 md:px-8">
           © {new Date().getFullYear()} {ESTUDIO.nombre}
+          <a href="#admin" className="float-right text-papel/55 hover:text-papel">Acceso equipo</a>
         </p>
       </div>
     </footer>

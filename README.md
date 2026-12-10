@@ -7,6 +7,15 @@ Sitio del centro de estética Küyen (Villa Luzuriaga, Buenos Aires) con sistema
 - **Inicio**: héroe con el espacio del estudio, aviso en vivo del próximo turno libre, servicios y precios por categoría, galería del local, horarios y preguntas frecuentes.
 - **Reservar** (`#reservar`): experiencia tipo app en 4 pantallas (servicio, profesional, cuándo, revisar y confirmar), con intro de marca, carrusel de profesionales que se desliza, transiciones a pantalla completa ("¡Vamos con Lucía!", "¡Turno agendado!") y cierre "¡Listo, Martina!".
 - **Mis turnos** (`#mis-turnos`): turnos próximos, cancelación con confirmación e historial.
+- Al terminar de reservar, la clienta puede **volver a WhatsApp** o ir a la **web de Küyen** (landing).
+
+### Vista del estudio (`#admin`, link "Acceso equipo" en el pie)
+
+- **Agenda**: día por día, una columna por profesional con cada turno (clienta, servicio, horario), línea de "ahora", resumen del día (turnos, facturación estimada, próximo turno) y detalle del turno con WhatsApp de la clienta y cancelación.
+- **Disponibilidad de la semana**: cuánto de su jornada tiene ocupada cada profesional, día por día.
+- **Equipo (ABM)**: alta, edición y baja de profesionales con foto, especialidad, servicios que hace y días que trabaja. Lo que se cambia acá se refleja al instante en la reserva.
+
+Hoy no tiene login (prototipo); en producción va con Supabase Auth.
 
 La disponibilidad se calcula según el horario de atención y la duración de cada servicio, sin superponer turnos.
 
@@ -33,15 +42,15 @@ SINGLE=1 npx vite build --outDir dist-single   # un único index.html autoconten
 ## Dónde se edita cada cosa
 
 - `src/data.ts`: servicios, precios, duraciones, horarios, preguntas frecuentes, número de WhatsApp.
-- `src/agenda.ts`: lógica de disponibilidad y persistencia de turnos.
-- `src/pages/`: Inicio, Reservar, MisTurnos.
+- `src/agenda.ts`: almacén de turnos y equipo, disponibilidad por profesional y agenda de ejemplo.
+- `src/pages/`: Inicio, Reservar, MisTurnos y Admin (panel del estudio).
 - `src/components/`: navegación, pie, marca (isotipo y logotipo en SVG).
 - `src/assets/img/`: fotos recortadas del moodboard de marca (provisorias).
 
 ## Próximos pasos
 
 - Backend real para la agenda (por ejemplo Supabase o Firebase) para que los turnos sean compartidos entre clientas y el estudio.
-- Panel para el estudio: ver la agenda del día, bloquear horarios, cargar precios.
+- Panel del estudio: login, bloquear horarios, cargar turnos a mano y editar servicios y precios.
 - Recordatorio automático por WhatsApp o email.
 - Reemplazar fotos provisorias por fotos reales del local y precios reales.
 

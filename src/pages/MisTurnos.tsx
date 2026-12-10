@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { CalendarBlank, Clock } from '@phosphor-icons/react'
-import { duracionTxt, profesionales, servicios } from '../data'
-import { aMin, fechaLarga, isoLocal, useTurnos, type Turno } from '../agenda'
+import { duracionTxt, servicios } from '../data'
+import { aMin, esPropio, fechaLarga, isoLocal, useTurnos, type Turno } from '../agenda'
 import { Ramita } from '../components/Marca'
 
 export function MisTurnos() {
-  const { turnos, cancelar } = useTurnos()
+  const { turnos: todos, cancelar } = useTurnos()
+  const turnos = todos.filter(esPropio)
   const ahora = new Date()
   const hoy = isoLocal(ahora)
   const minAhora = ahora.getHours() * 60 + ahora.getMinutes()
@@ -74,6 +75,8 @@ export function MisTurnos() {
 
 function TarjetaTurno({ t, onCancelar }: { t: Turno; onCancelar: () => void }) {
   const [confirmar, setConfirmar] = useState(false)
+  const { personal } = useTurnos()
+  const prof = personal.find((p) => p.id === t.profesionalId)
   const s = servicios.find((x) => x.id === t.servicioId)
   const d = new Date(t.fecha + 'T12:00')
   return (
@@ -92,7 +95,7 @@ function TarjetaTurno({ t, onCancelar }: { t: Turno; onCancelar: () => void }) {
       </div>
       <div>
         <p className="font-serif text-[24px] leading-tight">{s?.nombre}</p>
-        {t.profesionalId && <p className="text-[14px] text-madera">Con {profesionales.find((p) => p.id === t.profesionalId)?.nombre}</p>}
+        {prof && <p className="text-[14px] text-madera">Con {prof.nombre}</p>}
         <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[14px] text-gris">
           <span className="inline-flex items-center gap-1.5">
             <CalendarBlank size={15} weight="bold" /> {fechaLarga(t.fecha)}

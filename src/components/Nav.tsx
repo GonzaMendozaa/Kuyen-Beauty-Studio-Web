@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { List, X } from '@phosphor-icons/react'
 import { Logotipo } from './Marca'
 import type { Ruta } from '../App'
-import { isoLocal, useTurnos } from '../agenda'
+import { esPropio, isoLocal, useTurnos } from '../agenda'
 
 const links: { href: string; label: string; ruta?: Ruta }[] = [
   { href: '#inicio', label: 'Inicio', ruta: 'inicio' },
@@ -17,7 +17,7 @@ export function Nav({ ruta }: { ruta: Ruta }) {
   const [scroll, setScroll] = useState(false)
   const { turnos } = useTurnos()
   const hoy = isoLocal(new Date())
-  const proximos = turnos.filter((t) => t.estado === 'confirmado' && t.fecha >= hoy).length
+  const proximos = turnos.filter((t) => esPropio(t) && t.estado === 'confirmado' && t.fecha >= hoy).length
 
   useEffect(() => {
     const el = document.getElementById('centinela-nav')

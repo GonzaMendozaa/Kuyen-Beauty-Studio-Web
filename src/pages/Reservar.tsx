@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, type PanInfo } from 'motion/react'
 import { ArrowLeft, ArrowRight, Check, Clock, WhatsappLogo, X } from '@phosphor-icons/react'
-import { categorias, duracionTxt, ESTUDIO, horarios, img, precio, profesionales, servicios, type CategoriaId, type Profesional, type Servicio } from '../data'
+import { categorias, duracionTxt, ESTUDIO, horarios, img, precio, servicios, type CategoriaId, type Profesional, type Servicio } from '../data'
 import {
   asignarProfesional, desdeIso, diasReservables, fechaLarga, horariosLibres, isoLocal, profesionalesDe, useTurnos, type Turno,
 } from '../agenda'
@@ -24,7 +24,7 @@ const tocar = () => {
 }
 
 export function Reservar({ servicioInicial, onListo }: { servicioInicial: string | null; onListo: () => void }) {
-  const { turnos, agregar } = useTurnos()
+  const { turnos, personal, agregar } = useTurnos()
   const [intro, setIntro] = useState(true)
   const [paso, setPaso] = useState<Paso>(servicioInicial ? 'profesional' : 'servicio')
   const [dir, setDir] = useState(1)
@@ -45,7 +45,7 @@ export function Reservar({ servicioInicial, onListo }: { servicioInicial: string
   }, [])
 
   const servicio = servicios.find((s) => s.id === servicioId) ?? null
-  const prof = profesionales.find((p) => p.id === profId) ?? null
+  const prof = personal.find((p) => p.id === profId) ?? null
   const n = ORDEN.indexOf(paso)
 
   const ir = (p: Paso) => {
@@ -62,7 +62,7 @@ export function Reservar({ servicioInicial, onListo }: { servicioInicial: string
     tocar()
     setProfId(id)
     setHora(null)
-    const nombre = profesionales.find((p) => p.id === id)?.nombre
+    const nombre = personal.find((p) => p.id === id)?.nombre
     setPuente(nombre ? `¡Vamos con ${nombre}!` : 'Buscamos el primer lugar libre')
     setTimeout(() => {
       ir('cuando')
@@ -73,8 +73,8 @@ export function Reservar({ servicioInicial, onListo }: { servicioInicial: string
   const confirmar = (d: { nombre: string; telefono: string; notas: string }) => {
     if (!servicio || !fecha || !hora) return false
     let pid = profId === CUALQUIERA ? null : profId
-    if (!pid) pid = asignarProfesional(fecha, hora, servicio, turnos)?.id ?? null
-    if (!pid || !horariosLibres(fecha, servicio, turnos, pid).includes(hora)) return false
+    if (!pid) pid = asignarProfesional(fecha, hora, servicio)?.id ?? null
+    if (!pid || !horariosLibres(fecha, servicio, pid).includes(hora)) return false
     const t = agregar({ servicioId: servicio.id, profesionalId: pid, fecha, hora, nombre: d.nombre, telefono: d.telefono, email: '', notas: d.notas })
     setTurno(t)
     setFinal('agendado')
@@ -373,9 +373,11 @@ function PasoServicio({ elegido, onElegir, onSeguir }: { elegido: string | null;
 
 /* ---------------- 2. profesional ---------------- */
 function PasoProfesional({ servicio, inicial, onElegir }: { servicio: Servicio; inicial: string | null; onElegir: (id: string) => void }) {
+  const { personal } = useTurnos()
   const lista = useMemo<Profesional[]>(
-    () => [...profesionalesDe(servicio), { id: CUALQUIERA, nombre: 'Cualquiera', rol: 'La primera que tenga lugar', categorias: [], foto: img.general }],
-    [servicio],
+    () => [...profesionalesDe(servicio), { id: CUALQUIERA, nombre: 'Cualquiera', rol: 'La primera que tenga lugar', categorias: [], foto: img.general, dias: [], activo: true }],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [servicio, personal],
   )
   const [i, setI] = useState(() => Math.max(0, lista.findIndex((p) => p.id === inicial)))
   const [dir, setDir] = useState(1)
@@ -491,7 +493,7 @@ function PasoCuando({
     for (const d = new Date(ini); d <= fin; d.setDate(d.getDate() + 1)) {
       const iso = isoLocal(d)
       const cerrado = !horarios[d.getDay()]
-      arr.push({ iso, cerrado, libres: cerrado ? 0 : horariosLibres(iso, servicio, turnos, profId).length })
+      arr.push({ iso, cerrado, libres: cerrado ? 0 : horariosLibres(iso, servicio, profId).length })
     }
     return arr
   }, [servicio, turnos, profId])
@@ -510,7 +512,7 @@ function PasoCuando({
     if (el && tira.current) tira.current.scrollTo({ left: el.offsetLeft - tira.current.clientWidth / 2 + el.clientWidth / 2, behavior: 'smooth' })
   }, [fecha])
 
-  const libres = fecha ? horariosLibres(fecha, servicio, turnos, profId) : []
+  const libres = fecha ? horariosLibres(fecha, servicio, profId) : []
   const grupos: [string, string[]][] = [
     ['Mañana', libres.filter((h) => h < '13:00')],
     ['Tarde', libres.filter((h) => h >= '13:00')],
@@ -768,7 +770,8 @@ function Agendado() {
 
 function Listo({ turno, onOtro }: { turno: Turno; onOtro: () => void }) {
   const s = servicios.find((x) => x.id === turno.servicioId)!
-  const p = profesionales.find((x) => x.id === turno.profesionalId)
+  const { personal } = useTurnos()
+  const p = personal.find((x) => x.id === turno.profesionalId)
   const nombre = turno.nombre.trim().split(' ')[0]
   const msg = `Hola Küyen, reservé ${s.nombre}${p ? ` con ${p.nombre}` : ''} para el ${fechaLarga(turno.fecha)} a las ${turno.hora} h. Soy ${turno.nombre}.`
   return (
@@ -799,13 +802,19 @@ function Listo({ turno, onOtro }: { turno: Turno; onOtro: () => void }) {
         </motion.div>
 
         <div className="mt-auto grid gap-3 pt-10">
-          {ESTUDIO.whatsapp && (
-            <a className="btn min-h-[56px] bg-[#cbb27f] text-verde hover:bg-[#d6bf91]" href={`https://wa.me/${ESTUDIO.whatsapp}?text=${encodeURIComponent(msg)}`}>
-              <WhatsappLogo size={20} weight="bold" /> Confirmar por WhatsApp
-            </a>
-          )}
-          <a href="#mis-turnos" className="btn min-h-[56px] bg-papel text-verde hover:bg-hueso">Ver mis turnos</a>
-          <button onClick={onOtro} className="min-h-[44px] text-[14px] text-papel/70 hover:text-papel">Reservar otro turno</button>
+          <a
+            className="btn min-h-[56px] bg-[#cbb27f] text-verde hover:bg-[#d6bf91]"
+            href={ESTUDIO.whatsapp ? `https://wa.me/${ESTUDIO.whatsapp}?text=${encodeURIComponent(msg)}` : 'https://wa.me/'}
+          >
+            <WhatsappLogo size={20} weight="bold" /> Volver a WhatsApp
+          </a>
+          <a href="#inicio" className="btn min-h-[56px] bg-papel text-verde hover:bg-hueso">
+            Conocé Küyen <ArrowRight size={18} weight="bold" />
+          </a>
+          <div className="flex justify-center gap-6 pt-1">
+            <a href="#mis-turnos" className="min-h-[44px] content-center text-[14px] text-papel/70 hover:text-papel">Ver mis turnos</a>
+            <button onClick={onOtro} className="min-h-[44px] text-[14px] text-papel/70 hover:text-papel">Reservar otro turno</button>
+          </div>
         </div>
       </div>
     </motion.div>

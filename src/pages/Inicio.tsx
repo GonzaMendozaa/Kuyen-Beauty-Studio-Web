@@ -20,7 +20,7 @@ export function Inicio({ onReservar }: { onReservar: (id: string) => void }) {
 /* ---------------- Héroe ---------------- */
 function Heroe() {
   const { turnos } = useTurnos()
-  const prox = useMemo(() => proximoLibre(servicios.find((s) => s.id === 'semipermanente')!, turnos), [turnos])
+  const prox = useMemo(() => proximoLibre(servicios.find((s) => s.id === 'semipermanente')!), [turnos])
   const cuando = prox ? (prox.fecha === isoLocal(new Date()) ? 'Hoy' : fechaLarga(prox.fecha)) : null
 
   return (

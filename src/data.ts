@@ -23,7 +23,8 @@ export const ESTUDIO = {
   lema: 'Belleza en armonía con tu esencia',
   zona: 'Villa Luzuriaga, Buenos Aires',
   instagram: 'https://instagram.com/',
-  // Completar con el número real del estudio (formato internacional sin +). Vacío = se oculta el botón.
+  // Completar con el número real del estudio (formato internacional sin +, ej. 5491100000000).
+  // Vacío: "Volver a WhatsApp" solo abre WhatsApp, sin chat precargado.
   whatsapp: '',
 }
 
@@ -91,15 +92,19 @@ export interface Profesional {
   rol: string
   categorias: CategoriaId[]
   foto: string
+  dias: number[] // días que trabaja: 0 = domingo … 6 = sábado
+  activo: boolean
 }
 
-// Equipo de ejemplo: reemplazar por las profesionales reales del estudio.
-export const profesionales: Profesional[] = [
-  { id: 'sofia', nombre: 'Sofía', rol: 'Manicura y nail art', categorias: ['unas'], foto: unas },
-  { id: 'valentina', nombre: 'Valentina', rol: 'Cosmetóloga', categorias: ['faciales', 'depilacion'], foto: facial },
-  { id: 'camila', nombre: 'Camila', rol: 'Cejas, pestañas y depilación', categorias: ['cejas', 'depilacion'], foto: cejas },
-  { id: 'lucia', nombre: 'Lucía', rol: 'Uñas y pedicura spa', categorias: ['unas'], foto: pedicura },
+// Equipo inicial de ejemplo. Desde el panel del estudio se agregan, editan y dan de baja.
+export const profesionalesIniciales: Profesional[] = [
+  { id: 'sofia', nombre: 'Sofía', rol: 'Manicura y nail art', categorias: ['unas'], foto: unas, dias: [1, 2, 3, 4, 5], activo: true },
+  { id: 'valentina', nombre: 'Valentina', rol: 'Cosmetóloga', categorias: ['faciales', 'depilacion'], foto: facial, dias: [2, 3, 4, 5, 6], activo: true },
+  { id: 'camila', nombre: 'Camila', rol: 'Cejas, pestañas y depilación', categorias: ['cejas', 'depilacion'], foto: cejas, dias: [1, 3, 5, 6], activo: true },
+  { id: 'lucia', nombre: 'Lucía', rol: 'Uñas y pedicura spa', categorias: ['unas'], foto: pedicura, dias: [1, 2, 4, 5, 6], activo: true },
 ]
+
+export const fotoDeCategoria = (c: CategoriaId | undefined) => categorias.find((x) => x.id === c)?.foto ?? general
 
 export const DIAS_RESERVABLES = 45
 export const PASO_MINUTOS = 30
