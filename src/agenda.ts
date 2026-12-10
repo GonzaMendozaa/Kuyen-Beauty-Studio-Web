@@ -62,6 +62,7 @@ const K_CIERRES = 'kuyen.cierres.v1'
 const K_CATALOGO = 'kuyen.catalogo.v1'
 const K_COBROS_DEMO = 'kuyen.cobros-demo.v2'
 const K_HIST_DEMO = 'kuyen.historial-demo.v1'
+const K_PAGOS = 'kuyen.pagos.v1'
 
 /* ---------- fechas locales (sin toISOString) ---------- */
 export const pad = (n: number) => String(n).padStart(2, '0')
@@ -112,6 +113,8 @@ interface Estado {
   cierres: Record<string, Cierre>
   categorias: Categoria[]
   servicios: Servicio[]
+  /** cómo se le paga a cada profesional su liquidación, por día: pagos[fecha][profId] */
+  pagos: Record<string, Record<string, MedioPago>>
 }
 
 const catalogoGuardado = leer<{ categorias: Categoria[]; servicios: Servicio[] } | null>(K_CATALOGO, null)
@@ -145,6 +148,7 @@ let estado: Estado = {
   cierres: leer<Record<string, Cierre>>(K_CIERRES, {}),
   categorias: catalogoGuardado?.categorias ?? categoriasIniciales,
   servicios: catalogoGuardado?.servicios ?? serviciosIniciales,
+  pagos: leer<Record<string, Record<string, MedioPago>>>(K_PAGOS, {}),
 }
 _usarCatalogo(estado.categorias, estado.servicios)
 const oyentes = new Set<() => void>()
@@ -153,6 +157,7 @@ function set(n: Partial<Estado>) {
   if (n.turnos) escribir(K_TURNOS, estado.turnos)
   if (n.personal) escribir(K_PERSONAL, estado.personal)
   if (n.cierres) escribir(K_CIERRES, estado.cierres)
+  if (n.pagos) escribir(K_PAGOS, estado.pagos)
   if (n.categorias || n.servicios) {
     _usarCatalogo(estado.categorias, estado.servicios)
     escribir(K_CATALOGO, { categorias: estado.categorias, servicios: estado.servicios })
@@ -201,6 +206,9 @@ export function useAgenda() {
   const cerrarDia = useCallback((fecha: string, por: string, contado?: number) => {
     set({ cierres: { ...estado.cierres, [fecha]: { ts: Date.now(), por, ...(contado !== undefined ? { contado } : {}) } } })
   }, [])
+  const elegirPago = useCallback((fecha: string, profId: string, medio: MedioPago) => {
+    set({ pagos: { ...estado.pagos, [fecha]: { ...estado.pagos[fecha], [profId]: medio } } })
+  }, [])
   const reabrirDia = useCallback((fecha: string) => {
     const c = { ...estado.cierres }
     delete c[fecha]
@@ -224,6 +232,8 @@ export function useAgenda() {
     editarTurno,
     cerrarDia,
     reabrirDia,
+    pagos: e.pagos,
+    elegirPago,
   }
 }
 /** Alias usado por las pantallas de clienta. */
@@ -489,6 +499,26 @@ export function resumenCaja(fecha: string, turnos: Turno[], personal: Profesiona
     .filter((l) => l.turnos > 0)
   const comisiones = liquidacion.reduce((a, l) => a + l.comision, 0)
   return { delDia, cobrados, ausentes, pendientes, total, extras, propinas, porMedio, liquidacion, comisiones, neto: total - comisiones }
+}
+
+/** Medio con el que se le paga a cada una (por defecto, efectivo). */
+export const medioDePago = (pagos: Record<string, Record<string, MedioPago>>, fecha: string, profId: string): MedioPago => pagos[fecha]?.[profId] ?? 'efectivo'
+
+/** Lo que queda para la dueña por medio de pago, después de pagarle al equipo. */
+export function quedaParaDuena(r: ReturnType<typeof resumenCaja>, fecha: string, pagos: Record<string, Record<string, MedioPago>>) {
+  const queda = new Map<MedioPago, number>(r.porMedio)
+  let pagadoEf = 0
+  let pagadoTr = 0
+  for (const l of r.liquidacion) {
+    if (l.profesional.duena) continue
+    const monto = l.comision + l.propinas
+    const m = medioDePago(pagos, fecha, l.profesional.id)
+    queda.set(m, (queda.get(m) ?? 0) - monto)
+    if (m === 'efectivo') pagadoEf += monto
+    else pagadoTr += monto
+  }
+  const total = [...queda.values()].reduce((a, b) => a + b, 0)
+  return { queda, pagadoEf, pagadoTr, total }
 }
 
 /** Historial de cajas cerradas, de la más reciente a la más vieja. */

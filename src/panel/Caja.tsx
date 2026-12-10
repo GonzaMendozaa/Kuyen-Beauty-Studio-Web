@@ -5,7 +5,7 @@ import {
 } from '@phosphor-icons/react'
 import { categorias, mediosPago, precio, servicios, type MedioPago } from '../data'
 import {
-  desdeIso, fechaLarga, historialCaja, isoLocal, resumenCaja, sumarDias, totalCobro, useAgenda, type Extra, type Turno,
+  desdeIso, fechaLarga, historialCaja, isoLocal, medioDePago, quedaParaDuena, resumenCaja, sumarDias, totalCobro, useAgenda, type Extra, type Turno,
 } from '../agenda'
 import { Chip, Dato, Panel, Vacio } from './Admin'
 import { Contador } from '../components/Vida'
@@ -178,9 +178,9 @@ function CajaDia({ quien, fecha, setFecha, onHistorial }: { quien: string; fecha
         </section>
 
         <div className="grid h-fit gap-5">
-          <Arqueo key={fecha} r={r} cerrado={cerrado} contado={cerrado ? cierre.contado : contado} onContado={setContado} />
+          <Arqueo key={fecha} r={r} fecha={fecha} cerrado={cerrado} contado={cerrado ? cierre.contado : contado} onContado={setContado} />
 
-          <Liquidacion r={r} />
+          <Liquidacion r={r} fecha={fecha} cerrado={cerrado} />
 
           {!cerrado && (
             <section className="rounded-xl border border-linea bg-papel p-4">
@@ -240,7 +240,7 @@ function CajaDia({ quien, fecha, setFecha, onHistorial }: { quien: string; fecha
 
 /* Cómo se cobró y arqueo: lo que importa al cerrar es cuánto efectivo tiene que haber en la caja,
    cuánto entró por transferencia (para chequear en la cuenta) y si lo contado coincide. */
-function Arqueo({ r, cerrado, contado, onContado }: { r: Resumen; cerrado: boolean; contado?: number; onContado: (n: number | undefined) => void }) {
+function Arqueo({ r, fecha: fechaArqueo, cerrado, contado, onContado }: { r: Resumen; fecha: string; cerrado: boolean; contado?: number; onContado: (n: number | undefined) => void }) {
   const total = r.total + r.propinas
   const filas = mediosPago
     .map((m) => {
@@ -252,7 +252,8 @@ function Arqueo({ r, cerrado, contado, onContado }: { r: Resumen; cerrado: boole
   const esperado = efectivo?.monto ?? 0
   const diferencia = contado === undefined ? null : contado - esperado
   const [txt, setTxt] = useState(contado !== undefined ? String(contado) : '')
-  const { editarTurno } = useAgenda()
+  const { editarTurno, pagos } = useAgenda()
+  const pagoEfEquipo = quedaParaDuena(r, fechaArqueo, pagos).pagadoEf
   const transferencias = r.cobrados.filter((t) => t.cobro!.medio === 'transferencia').sort((a, b) => a.hora.localeCompare(b.hora))
   const verificadas = transferencias.filter((t) => t.cobro!.verificado)
   const sinVerificar = transferencias.filter((t) => !t.cobro!.verificado).reduce((a, t) => a + totalCobro(t.cobro!) + t.cobro!.propina, 0)
@@ -348,6 +349,11 @@ function Arqueo({ r, cerrado, contado, onContado }: { r: Resumen; cerrado: boole
           <span className="font-serif text-[24px] tabular-nums">{precio(esperado)}</span>
         </div>
         <p className="text-[12px] text-gris">Efectivo cobrado hoy, con propinas. Sin contar el cambio inicial.</p>
+        {pagoEfEquipo > 0 && (
+          <p className="mt-1 text-[12px] text-gris">
+            Después de pagarle al equipo en efectivo ({precio(pagoEfEquipo)}) quedan <span className="font-medium text-tinta">{precio(esperado - pagoEfEquipo)}</span>.
+          </p>
+        )}
         {cerrado ? (
           contado !== undefined && (
             <p className="mt-3 text-[14px]">
@@ -399,39 +405,104 @@ function ResultadoArqueo({ diferencia }: { diferencia: number }) {
   )
 }
 
-function Liquidacion({ r }: { r: Resumen }) {
+function Liquidacion({ r, fecha, cerrado }: { r: Resumen; fecha: string; cerrado: boolean }) {
+  const { pagos, elegirPago } = useAgenda()
+  const q = quedaParaDuena(r, fecha, pagos)
+  const tarjetas = mediosPago.filter((m) => m.id !== 'otro' || q.queda.get('otro'))
   return (
     <section className="overflow-hidden rounded-xl border border-linea bg-papel">
-      <p className="border-b border-linea px-4 py-3 font-medium">Liquidación del equipo</p>
+      <div className="border-b border-linea px-4 py-3">
+        <p className="font-medium">Liquidación del equipo</p>
+        <p className="text-[12px] text-gris">Elegí cómo le pagás a cada una.</p>
+      </div>
       {r.liquidacion.length === 0 ? (
         <p className="p-4 text-[14px] text-gris">Todavía no hay cobros para liquidar.</p>
       ) : (
-        <ul className="divide-y divide-linea text-[14px]">
-          {r.liquidacion.map((l) => (
-            <li key={l.profesional.id} className="flex items-center justify-between gap-3 px-4 py-3">
-              <span className="flex min-w-0 items-center gap-2.5">
-                <img src={l.profesional.foto} alt="" className="h-8 w-8 rounded-full object-cover" />
-                <span className="min-w-0">
-                  <span className="flex items-center gap-1.5 truncate">
-                    {l.profesional.nombre}
-                    {l.profesional.duena && <span className="rounded-full bg-dorado/20 px-1.5 py-px text-[11px] text-madera">Dueña</span>}
-                  </span>
-                  <span className="block text-[12px] text-gris">
-                    {l.profesional.duena ? `${l.turnos} ${l.turnos === 1 ? "turno" : "turnos"} · ${precio(l.facturado)} quedan en el estudio` : `${l.turnos} ${l.turnos === 1 ? "turno" : "turnos"} · ${l.profesional.comision}% de ${precio(l.facturado)}`}
-                  </span>
-                </span>
-              </span>
-              <span className="text-right tabular-nums">
-                <span className="block font-medium">{l.profesional.duena && !l.propinas ? 'Sin comisión' : precio(l.comision + l.propinas)}</span>
-                {l.propinas > 0 && <span className="block text-[12px] text-gris">{l.profesional.duena ? 'sus propinas' : `incl. ${precio(l.propinas)} propina`}</span>}
-              </span>
-            </li>
-          ))}
-          <li className="flex items-center justify-between bg-hueso/60 px-4 py-3 font-medium">
-            <span>Neto del estudio</span>
-            <span className="font-serif text-[22px] tabular-nums">{precio(r.neto)}</span>
-          </li>
-        </ul>
+        <>
+          <ul className="divide-y divide-linea text-[14px]">
+            {r.liquidacion.map((l) => {
+              const medio = medioDePago(pagos, fecha, l.profesional.id)
+              return (
+                <li key={l.profesional.id} className="px-4 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <img src={l.profesional.foto} alt="" className="h-8 w-8 rounded-full object-cover" />
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-1.5 truncate">
+                          {l.profesional.nombre}
+                          {l.profesional.duena && <span className="rounded-full bg-dorado/20 px-1.5 py-px text-[11px] text-madera">Dueña</span>}
+                        </span>
+                        <span className="block text-[12px] text-gris">
+                          {l.profesional.duena ? `${l.turnos} ${l.turnos === 1 ? 'turno' : 'turnos'} · ${precio(l.facturado)} quedan en el estudio` : `${l.turnos} ${l.turnos === 1 ? 'turno' : 'turnos'} · ${l.profesional.comision}% de ${precio(l.facturado)}`}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="text-right tabular-nums">
+                      <span className="block font-medium">{l.profesional.duena ? 'Sin comisión' : precio(l.comision + l.propinas)}</span>
+                      {l.propinas > 0 && <span className="block text-[12px] text-gris">{l.profesional.duena ? `+ ${precio(l.propinas)} propinas` : `incl. ${precio(l.propinas)} propina`}</span>}
+                    </span>
+                  </div>
+                  {!l.profesional.duena && (
+                    <div className="mt-2 flex items-center justify-end gap-2">
+                      <span className="text-[12px] text-gris">Se le paga en</span>
+                      <div className="flex rounded-full border border-linea bg-hueso p-0.5" role="radiogroup" aria-label={`Cómo se le paga a ${l.profesional.nombre}`}>
+                        {(['efectivo', 'transferencia'] as const).map((m) => {
+                          const on = medio === m
+                          return (
+                            <button
+                              key={m}
+                              type="button"
+                              role="radio"
+                              aria-checked={on}
+                              disabled={cerrado}
+                              onClick={() => elegirPago(fecha, l.profesional.id, m)}
+                              className={`relative flex min-h-[34px] items-center gap-1 rounded-full px-3 text-[12px] ${on ? 'text-papel' : 'text-gris'}`}
+                            >
+                              {on && <motion.span layoutId={`pago-${l.profesional.id}`} className={`absolute inset-0 rounded-full ${m === 'efectivo' ? 'bg-verde' : 'bg-madera'}`} transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+                              <span className="relative flex items-center gap-1">
+                                {m === 'efectivo' ? <Money size={13} weight="bold" /> : <Bank size={13} weight="bold" />}
+                                {m === 'efectivo' ? 'Efectivo' : 'Transf.'}
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+
+          {/* lo que le queda a la dueña, separado por medio */}
+          <div className="border-t border-linea bg-hueso/60 p-4">
+            <div className="flex items-baseline justify-between">
+              <p className="font-medium">Queda para la dueña</p>
+              <p className="font-serif text-[24px] tabular-nums"><Contador valor={precio(q.total)} /></p>
+            </div>
+            <p className="text-[12px] text-gris">Lo cobrado menos lo que se le paga al equipo.</p>
+            <div className={`mt-3 grid gap-2 ${tarjetas.length > 2 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+              {tarjetas.map((m) => {
+                const v = q.queda.get(m.id) ?? 0
+                return (
+                  <div key={m.id} className="rounded-lg border border-linea bg-papel p-3">
+                    <p className="flex items-center gap-1.5 text-[12px] text-gris">
+                      {m.id === 'efectivo' ? <Money size={14} weight="duotone" /> : m.id === 'transferencia' ? <Bank size={14} weight="duotone" /> : <Receipt size={14} weight="duotone" />}
+                      {m.nombre}
+                    </p>
+                    <p className={`mt-1 font-serif text-[22px] tabular-nums ${v < 0 ? 'text-rojo' : ''}`}><Contador valor={precio(v)} /></p>
+                  </div>
+                )
+              })}
+            </div>
+            {(q.queda.get('efectivo') ?? 0) < 0 && (
+              <p className="mt-2 text-[12px] text-rojo">No alcanza el efectivo del día para pagar en efectivo: pasá a alguien a transferencia.</p>
+            )}
+            <p className="mt-2 text-[12px] text-gris">
+              Al equipo: {precio(q.pagadoEf)} en efectivo · {precio(q.pagadoTr)} por transferencia
+            </p>
+          </div>
+        </>
       )}
     </section>
   )
@@ -599,6 +670,8 @@ function FormCobro({
 
 /* ======================= CIERRE EXITOSO ======================= */
 function CierreExitoso({ fecha, r, contadoCierre, onListo, onHistorial }: { fecha: string; r: Resumen; contadoCierre?: number; onListo: () => void; onHistorial: () => void }) {
+  const { pagos } = useAgenda()
+  const q = quedaParaDuena(r, fecha, pagos)
   return (
     <motion.div
       role="dialog"
@@ -637,7 +710,12 @@ function CierreExitoso({ fecha, r, contadoCierre, onListo, onHistorial }: { fech
               </li>
             )}
             <li className="flex justify-between px-4 py-2.5"><span className="text-papel/75">Comisiones y propinas</span><span className="tabular-nums">{precio(r.comisiones + r.propinas)}</span></li>
-            <li className="flex justify-between px-4 py-2.5 font-medium"><span>Neto del estudio</span><span className="tabular-nums">{precio(r.neto)}</span></li>
+            <li className="px-4 py-2.5 font-medium">
+              <span className="flex justify-between"><span>Queda para la dueña</span><span className="tabular-nums">{precio(q.total)}</span></span>
+              <span className="mt-0.5 block text-right text-[12px] font-normal text-papel/75">
+                {precio(q.queda.get('efectivo') ?? 0)} efectivo · {precio(q.queda.get('transferencia') ?? 0)} transf.
+              </span>
+            </li>
           </ul>
           <div className="mt-6 grid gap-2">
             <BotonesExportar fecha={fecha} r={r} grande />
