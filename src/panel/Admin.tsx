@@ -9,6 +9,7 @@ import { Isotipo } from '../components/Marca'
 import { Contador } from '../components/Vida'
 import { Caja } from './Caja'
 import { Servicios } from './Servicios'
+import { NuevoTurno } from './NuevoTurno'
 
 /* Panel del estudio: agenda del día por profesional, disponibilidad semanal y ABM del equipo.
    En producción va detrás de Supabase Auth (ver docs/stack-recomendado.md). */
@@ -110,6 +111,8 @@ function Agenda({ sesion }: { sesion: Sesion }) {
   const [fecha, setFecha] = useState(hoy)
   const [abierto, setAbierto] = useState<Turno | null>(null)
   const [filtro, setFiltro] = useState<string | null>(null)
+  const [cargando, setCargando] = useState(false)
+  const [aviso, setAviso] = useState<string | null>(null)
   const celular = useCelular()
 
   const h = horarios[desdeDia(fecha)]
@@ -132,8 +135,35 @@ function Agenda({ sesion }: { sesion: Sesion }) {
           <button className="btn-borde w-11 px-0" onClick={() => setFecha(sumarDias(fecha, -1))} aria-label="Día anterior"><CaretLeft size={16} weight="bold" /></button>
           <button className="btn-borde" onClick={() => setFecha(hoy)} disabled={fecha === hoy}>Hoy</button>
           <button className="btn-borde w-11 px-0" onClick={() => setFecha(sumarDias(fecha, 1))} aria-label="Día siguiente"><CaretRight size={16} weight="bold" /></button>
+          <button className="btn-primario hidden sm:inline-flex" onClick={() => setCargando(true)}><Plus size={16} weight="bold" /> Nuevo turno</button>
         </div>
       </div>
+
+      {/* celular: botón flotante para cargar un turno, arriba de las pestañas */}
+      <motion.button
+        initial={{ scale: 0 }}
+        animate={{ scale: 1 }}
+        transition={{ delay: 0.3, type: 'spring', stiffness: 300, damping: 20 }}
+        onClick={() => setCargando(true)}
+        className="fixed bottom-[84px] right-4 z-30 flex h-14 items-center gap-2 rounded-full bg-verde pl-4 pr-5 text-papel shadow-[0_14px_30px_-12px_rgba(35,41,31,0.6)] sm:hidden"
+        aria-label="Nuevo turno"
+      >
+        <Plus size={20} weight="bold" /> Turno
+      </motion.button>
+
+      <AnimatePresence>
+        {aviso && (
+          <motion.p
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 16 }}
+            role="status"
+            className="fixed bottom-[150px] left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full bg-tinta px-4 py-2.5 text-[14px] text-papel shadow-lg sm:bottom-8"
+          >
+            <Check size={15} weight="bold" className="text-[#cbb27f]" /> {aviso}
+          </motion.p>
+        )}
+      </AnimatePresence>
 
       {/* Resumen */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -183,6 +213,19 @@ function Agenda({ sesion }: { sesion: Sesion }) {
       {celular && <Semana desde={fecha} onDia={setFecha} soloId={esDuena ? null : sesion.profId ?? null} />}
 
       <AnimatePresence>
+        {cargando && (
+          <NuevoTurno
+            sesion={sesion}
+            fechaInicial={fecha}
+            onCerrar={() => setCargando(false)}
+            onListo={(f) => {
+              setCargando(false)
+              setFecha(f)
+              setAviso('Turno agendado')
+              setTimeout(() => setAviso(null), 2400)
+            }}
+          />
+        )}
         {abierto && (
           <DetalleTurno
             turno={abierto}
