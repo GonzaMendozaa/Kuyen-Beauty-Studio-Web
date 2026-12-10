@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, type PanInfo } from 'motion/react'
-import { ArrowLeft, ArrowRight, Check, Clock, WhatsappLogo, X } from '@phosphor-icons/react'
-import { categorias, categoriasActivas, serviciosDe, duracionTxt, ESTUDIO, horarios, img, precio, servicios, type CategoriaId, type Profesional, type Servicio } from '../data'
+import { ArrowLeft, ArrowRight, Check, Clock, Moon, Sun, SunHorizon, WhatsappLogo, X } from '@phosphor-icons/react'
+import { categorias, categoriasActivas, serviciosDe, tonoDe, duracionTxt, ESTUDIO, horarios, img, precio, servicios, type CategoriaId, type Profesional, type Servicio } from '../data'
 import {
   asignarProfesional, desdeIso, diasReservables, fechaLarga, horariosLibres, isoLocal, profesionalesDe, useTurnos, type Turno,
 } from '../agenda'
@@ -93,30 +93,56 @@ export function Reservar({ servicioInicial, onListo }: { servicioInicial: string
     ir('servicio')
   }
 
-  // panel de escritorio: una sola foto amplia del local que se desplaza con cada paso
+  // panel de escritorio: el local al empezar; después, la foto de la categoría elegida, con su color
   const encuadre = ['12% 50%', '45% 50%', '88% 50%', '62% 50%'][n]
+  const catElegida = categorias.find((c) => c.id === servicio?.categoria)
+  const tono = tonoDe(servicio?.categoria)
+  const fotoPanel = n === 0 || !catElegida ? img.interior : n === 2 ? img.salita : catElegida.foto
+  const frase = ['Cuidarte también es tu momento.', 'Manos que te conocen.', 'Elegí el momento que es para vos.', 'Ya casi. Te estamos esperando.'][n]
 
   return (
     <div className="min-h-[100dvh] bg-hueso lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,560px)] xl:grid-cols-[minmax(0,1fr)_600px]">
       {/* Panel de imagen (solo escritorio) */}
       <div className="sticky top-0 hidden h-[100dvh] p-6 lg:block">
         <div className="arco relative h-full overflow-hidden bg-verde">
-          <motion.img
-            src={img.interior}
-            alt=""
-            initial={{ scale: 1.08, objectPosition: encuadre }}
-            animate={{ scale: 1, objectPosition: encuadre }}
-            transition={{ duration: 1.4, ease: EASE }}
-            className="absolute inset-0 h-full w-full object-cover"
-          />
+          <AnimatePresence initial={false}>
+            <motion.img
+              key={fotoPanel}
+              src={fotoPanel}
+              alt=""
+              initial={{ opacity: 0, scale: 1.08, objectPosition: encuadre }}
+              animate={{ opacity: 1, scale: 1, objectPosition: encuadre }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 1.2, ease: EASE }}
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          </AnimatePresence>
+          {/* velo del color de la categoría */}
+          <motion.div className="absolute inset-0 mix-blend-multiply" animate={{ backgroundColor: servicio ? tono.acento : '#34432f', opacity: servicio ? 0.28 : 0 }} transition={{ duration: 0.8 }} />
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-verde/90 to-transparent p-10 pt-40 text-papel">
-            <p className="max-w-[16ch] font-serif text-[44px] italic leading-[1.05]">Cuidarte también es tu momento.</p>
+            {catElegida && n > 0 && (
+              <motion.span key={catElegida.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mb-4 inline-block rounded-full px-3 py-1 text-[13px]" style={{ backgroundColor: tono.fondo, color: tono.tinta }}>
+                {catElegida.nombre}
+              </motion.span>
+            )}
+            <AnimatePresence mode="wait">
+              <motion.p key={frase} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.5, ease: EASE }} className="max-w-[16ch] font-serif text-[44px] italic leading-[1.05]">
+                {frase}
+              </motion.p>
+            </AnimatePresence>
           </div>
         </div>
       </div>
 
       {/* Flujo */}
       <div className="relative mx-auto flex min-h-[100dvh] w-full max-w-[600px] flex-col">
+        {/* aura de color de la categoría elegida, detrás del contenido */}
+        <motion.div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[420px]"
+          animate={{ background: `radial-gradient(120% 70% at 50% 0%, ${servicio ? tono.fondo : '#f3eee6'} 0%, rgba(243,238,230,0) 70%)` }}
+          transition={{ duration: 0.8 }}
+        />
         <Cabecera paso={n} onAtras={atras} />
         {paso !== 'servicio' && servicio && (
           <Contexto servicio={servicio} prof={prof} fecha={paso === 'revisar' ? fecha : null} onCambiar={() => ir('servicio')} />
@@ -229,9 +255,10 @@ function Cabecera({ paso, onAtras }: { paso: number; onAtras: () => void }) {
 
 function Contexto({ servicio, prof, fecha, onCambiar }: { servicio: Servicio; prof: Profesional | null; fecha: string | null; onCambiar: () => void }) {
   const cat = categorias.find((c) => c.id === servicio.categoria) ?? { nombre: 'Servicio', foto: img.general }
+  const tono = tonoDe(servicio.categoria)
   return (
-    <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="px-5 sm:px-8">
-      <div className="flex items-center gap-3 rounded-xl border border-linea bg-papel p-3 pr-4">
+    <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="relative px-5 sm:px-8">
+      <div className="flex items-center gap-3 rounded-xl border p-3 pr-4" style={{ backgroundColor: tono.fondo, borderColor: `${tono.acento}55` }}>
         <img src={prof?.foto ?? cat.foto} alt="" className="arco h-12 w-10 object-cover" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-[12px] text-gris">
@@ -240,7 +267,7 @@ function Contexto({ servicio, prof, fecha, onCambiar }: { servicio: Servicio; pr
           </p>
           <p className="truncate font-serif text-[20px] leading-tight">{prof ? `Con ${prof.nombre}` : cat.nombre}</p>
         </div>
-        <button onClick={onCambiar} className="min-h-[44px] px-1 text-[13px] text-madera underline-offset-4 hover:underline">
+        <button onClick={onCambiar} className="min-h-[44px] px-1 text-[13px] font-medium underline-offset-4 hover:underline" style={{ color: tono.tinta }}>
           Cambiar
         </button>
       </div>
@@ -250,7 +277,7 @@ function Contexto({ servicio, prof, fecha, onCambiar }: { servicio: Servicio; pr
 
 function Titulo({ children, sub }: { children: React.ReactNode; sub?: string }) {
   return (
-    <div className="px-5 pt-6 sm:px-8">
+    <div className="relative px-5 pt-6 sm:px-8">
       <motion.h1
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
@@ -290,43 +317,76 @@ function PasoServicio({ elegido, onElegir, onSeguir }: { elegido: string | null;
   const [cat, setCat] = useState<CategoriaId>(() => servicios.find((s) => s.id === elegido)?.categoria ?? activas[0]?.id ?? '')
   const lista = serviciosDe(cat)
   const s = servicios.find((x) => x.id === elegido)
-  const fotoCat = categorias.find((c) => c.id === cat)?.foto ?? img.general
+  const catActual = categorias.find((c) => c.id === cat)
+  const fotoCat = catActual?.foto ?? img.general
+  const tono = tonoDe(cat)
 
   return (
     <>
-      <Titulo sub="Tocá un servicio para ver el detalle.">Elegí tu servicio</Titulo>
-      <div className="no-scrollbar mt-5 flex gap-2 overflow-x-auto px-5 sm:px-8" role="tablist">
-        {activas.map((c) => (
-          <button
-            key={c.id}
-            role="tab"
-            aria-selected={cat === c.id}
-            onClick={() => setCat(c.id)}
-            className={`relative min-h-[40px] shrink-0 rounded-full border px-4 text-[14px] transition-colors ${cat === c.id ? 'border-verde text-papel' : 'border-linea bg-papel text-gris'}`}
-          >
-            {cat === c.id && <motion.span layoutId="chip-cat" className="absolute inset-0 rounded-full bg-verde" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}
-            <span className="relative">{c.nombre}</span>
-          </button>
-        ))}
+      <Titulo sub="Primero el rubro, después el servicio.">Elegí tu servicio</Titulo>
+      <div className="no-scrollbar relative mt-5 flex gap-2 overflow-x-auto px-5 sm:px-8" role="tablist">
+        {activas.map((c) => {
+          const on = cat === c.id
+          const t = tonoDe(c.id)
+          return (
+            <button
+              key={c.id}
+              role="tab"
+              aria-selected={on}
+              onClick={() => setCat(c.id)}
+              className="relative flex min-h-[44px] shrink-0 items-center gap-2 rounded-full border py-1 pl-1 pr-4 text-[14px] transition-colors"
+              style={{ borderColor: on ? t.acento : '#e4ddd1', backgroundColor: on ? t.fondo : '#fbf8f3', color: on ? t.tinta : '#6e695f' }}
+            >
+              <img src={c.foto} alt="" className="h-9 w-9 rounded-full object-cover" />
+              <span className="relative font-medium">{c.nombre}</span>
+            </button>
+          )
+        })}
       </div>
-      <ul className="mt-4 space-y-2.5 px-5 pb-4 sm:px-8">
+
+      {/* foto grande del rubro, con su color */}
+      <div className="relative mx-5 mt-4 sm:mx-8">
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.div
+            key={cat}
+            initial={{ clipPath: 'inset(0% 0% 0% 100% round 18px)' }}
+            animate={{ clipPath: 'inset(0% 0% 0% 0% round 18px)' }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.7, ease: EASE }}
+            className="relative h-36 overflow-hidden rounded-[18px] sm:h-44"
+          >
+            <motion.img src={fotoCat} alt="" className="absolute inset-0 h-full w-full object-cover" initial={{ scale: 1.12 }} animate={{ scale: 1 }} transition={{ duration: 1.2, ease: EASE }} />
+            <div className="absolute inset-0" style={{ background: `linear-gradient(90deg, ${tono.tinta}e6 0%, ${tono.tinta}99 45%, ${tono.tinta}00 100%)` }} />
+            <div className="relative flex h-full max-w-[70%] flex-col justify-end p-4 text-papel">
+              <p className="font-serif text-[26px] leading-tight">{catActual?.nombre}</p>
+              <p className="mt-0.5 text-[13px] text-papel/85">{catActual?.bajada}</p>
+            </div>
+          </motion.div>
+        </AnimatePresence>
+      </div>
+
+      <ul className="relative mt-4 space-y-2.5 px-5 pb-4 sm:px-8">
         {lista.map((x, i) => {
           const on = elegido === x.id
           return (
-            <motion.li key={x.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05, duration: 0.4, ease: EASE }}>
+            <motion.li key={x.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 + i * 0.05, duration: 0.4, ease: EASE }}>
               <button
                 onClick={() => onElegir(x.id)}
                 aria-pressed={on}
-                className={`w-full overflow-hidden rounded-xl border text-left transition-colors active:scale-[0.99] ${on ? 'border-verde bg-papel' : 'border-linea bg-papel/70 hover:border-beige'}`}
+                className="w-full overflow-hidden rounded-xl border text-left transition-colors active:scale-[0.99]"
+                style={{ borderColor: on ? tono.acento : '#e4ddd1', backgroundColor: on ? tono.fondo : 'rgba(251,248,243,0.8)' }}
               >
                 <div className="flex items-center gap-4 p-4">
-                  <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 transition ${on ? 'border-verde bg-verde text-papel' : 'border-beige'}`}>
+                  <span
+                    className="grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 text-papel transition"
+                    style={{ borderColor: on ? tono.tinta : '#d8c8b4', backgroundColor: on ? tono.tinta : 'transparent' }}
+                  >
                     {on && <Check size={12} weight="bold" />}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium leading-snug">{x.nombre}</span>
-                    <span className="mt-0.5 flex items-center gap-1 text-[13px] text-gris">
-                      <Clock size={13} weight="bold" /> {duracionTxt(x.duracion)}
+                    <span className="mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px]" style={{ backgroundColor: on ? '#fbf8f3' : tono.fondo, color: tono.tinta }}>
+                      <Clock size={12} weight="bold" /> {duracionTxt(x.duracion)}
                     </span>
                   </span>
                   <span className="whitespace-nowrap font-serif text-[21px]">
@@ -343,10 +403,7 @@ function PasoServicio({ elegido, onElegir, onSeguir }: { elegido: string | null;
                       transition={{ duration: 0.4, ease: EASE }}
                       className="overflow-hidden"
                     >
-                      <div className="flex items-center gap-4 px-4 pb-4">
-                        <img src={fotoCat} alt="" className="h-20 w-20 shrink-0 rounded-lg object-cover" />
-                        <p className="text-[14px] text-gris">{x.detalle}.</p>
-                      </div>
+                      <p className="px-4 pb-4 pl-14 text-[14px]" style={{ color: tono.tinta }}>{x.detalle}.</p>
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -514,16 +571,18 @@ function PasoCuando({
   }, [fecha])
 
   const libres = fecha ? horariosLibres(fecha, servicio, profId) : []
-  const grupos: [string, string[]][] = [
-    ['Mañana', libres.filter((h) => h < '13:00')],
-    ['Tarde', libres.filter((h) => h >= '13:00')],
+  const tono = tonoDe(servicio.categoria)
+  const grupos: [string, string[], typeof Sun, string][] = [
+    ['Mañana', libres.filter((h) => h < '13:00'), Sun, '#f4ead6'],
+    ['Tarde', libres.filter((h) => h >= '13:00' && h < '18:00'), SunHorizon, '#f4e4dc'],
+    ['Última hora', libres.filter((h) => h >= '18:00'), Moon, '#e6e9dd'],
   ]
   const mesVisible = fecha ? new Intl.DateTimeFormat('es-AR', { month: 'long' }).format(desdeIso(fecha)) : ''
 
   return (
     <>
-      <Titulo>¿Cuándo venís?</Titulo>
-      <p className="px-5 pt-4 text-[12px] font-medium uppercase tracking-[0.14em] text-madera sm:px-8">{mesVisible}</p>
+      <Titulo sub="Los días con punto tienen lugar.">¿Cuándo venís?</Titulo>
+      <p className="relative px-5 pt-4 text-[12px] font-medium uppercase tracking-[0.14em] sm:px-8" style={{ color: tono.tinta }}>{mesVisible}</p>
       <div ref={tira} className="no-scrollbar relative mt-2 flex gap-2 overflow-x-auto px-5 pb-1 sm:px-8" aria-label="Días">
         {dias.map((d) => {
           const date = desdeIso(d.iso)
@@ -537,10 +596,10 @@ function PasoCuando({
               aria-pressed={on}
               aria-label={`${fechaLarga(d.iso)}${off ? ', sin lugar' : `, ${d.libres} horarios`}`}
               className={`relative flex w-[60px] shrink-0 flex-col items-center rounded-xl border py-2.5 transition-colors ${
-                on ? 'border-verde text-papel' : off ? 'border-transparent text-[#c4bdb1]' : 'border-linea bg-papel'
+                on ? 'border-transparent text-papel' : off ? 'border-transparent text-[#c4bdb1]' : 'border-linea bg-papel'
               }`}
             >
-              {on && <motion.span layoutId="dia" className="absolute inset-0 rounded-xl bg-verde" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
+              {on && <motion.span layoutId="dia" className="absolute inset-0 rounded-xl" style={{ backgroundColor: tono.tinta }} transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
               <span className="relative text-[11px] uppercase tracking-wider opacity-80">
                 {new Intl.DateTimeFormat('es-AR', { weekday: 'short' }).format(date).replace('.', '')}
               </span>
@@ -557,11 +616,12 @@ function PasoCuando({
             {fecha && libres.length === 0 && (
               <p className="mt-6 rounded-xl border border-dashed border-linea p-6 text-center text-gris">Este día no quedan horarios. Probá con otro.</p>
             )}
-            {grupos.map(([t, hs]) =>
+            {grupos.map(([t, hs, Icono, fondo]) =>
               hs.length ? (
                 <div key={t} className="mt-6">
-                  <p className="mb-3 flex items-center gap-2 text-[13px] font-medium">
-                    <span className="h-px w-4 bg-dorado" /> {t}
+                  <p className="mb-3 inline-flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-[13px] font-medium" style={{ backgroundColor: fondo }}>
+                    <span className="grid h-7 w-7 place-items-center rounded-full bg-papel/80"><Icono size={16} weight="duotone" /></span>
+                    {t} <span className="font-normal text-gris">· {hs.length}</span>
                   </p>
                   <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                     {hs.map((h, k) => (
@@ -573,9 +633,9 @@ function PasoCuando({
                         whileTap={{ scale: 0.95 }}
                         onClick={() => onHora(h)}
                         aria-pressed={hora === h}
-                        className={`relative min-h-[48px] rounded-lg border text-[15px] tabular-nums ${hora === h ? 'border-verde text-papel' : 'border-linea bg-papel'}`}
+                        className={`relative min-h-[48px] rounded-lg border text-[15px] tabular-nums ${hora === h ? 'border-transparent text-papel' : 'border-linea bg-papel'}`}
                       >
-                        {hora === h && <motion.span layoutId="hora" className="absolute inset-0 rounded-lg bg-verde" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
+                        {hora === h && <motion.span layoutId="hora" className="absolute inset-0 rounded-lg" style={{ backgroundColor: tono.tinta }} transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
                         <span className="relative">{h}</span>
                       </motion.button>
                     ))}
@@ -649,10 +709,16 @@ function PasoRevisar({
   }
 
   const [hh, mm] = hora.split(':')
+  const fotoCat = categorias.find((c) => c.id === servicio.categoria)?.foto ?? img.general
+  const tono = tonoDe(servicio.categoria)
   return (
     <form onSubmit={enviar} noValidate className="flex flex-1 flex-col">
       <Titulo>Revisá tu turno</Titulo>
-      <div className="mx-5 mt-5 overflow-hidden rounded-2xl bg-verde p-6 text-papel sm:mx-8">
+      <div className="relative mx-5 mt-5 overflow-hidden rounded-2xl bg-verde p-6 text-papel sm:mx-8">
+        {/* la foto del rubro, teñida, detrás del horario */}
+        <motion.img src={fotoCat} alt="" className="absolute inset-0 h-full w-full object-cover" initial={{ scale: 1.15 }} animate={{ scale: 1 }} transition={{ duration: 1.4, ease: EASE }} />
+        <div className="absolute inset-0" style={{ background: `linear-gradient(160deg, ${tono.tinta}d9 0%, #34432ff2 60%)` }} />
+        <div className="relative">
         <p className="text-[12px] tracking-[0.14em] text-[#cbb27f]">TE ESPERAMOS A LAS</p>
         <motion.p
           initial={{ opacity: 0, y: 10 }}
@@ -670,6 +736,7 @@ function PasoRevisar({
             {servicio.desde && <span className="mr-1 font-sans text-[12px] text-papel/70">desde</span>}
             {precio(servicio.precio)}
           </span>
+        </div>
         </div>
       </div>
 

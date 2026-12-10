@@ -88,6 +88,21 @@ export function _usarCatalogo(c: Categoria[], s: Servicio[]) {
   categorias = c
   servicios = s
 }
+/* Tono de cada categoría: colores suaves de la paleta de marca para dar vida a la reserva.
+   Se asignan por orden, así una categoría nueva (peluquería, podología…) también recibe el suyo. */
+export interface Tono { fondo: string; tinta: string; acento: string }
+const TONOS: Tono[] = [
+  { fondo: '#e6e9dd', tinta: '#3f5236', acento: '#6f8a5f' }, // salvia
+  { fondo: '#f4e4dc', tinta: '#8a4b38', acento: '#c27c62' }, // arcilla rosada
+  { fondo: '#f4ead6', tinta: '#7a5c2e', acento: '#b8955c' }, // dorado
+  { fondo: '#efe3d3', tinta: '#6f4f33', acento: '#a57b52' }, // madera
+  { fondo: '#e2ebe7', tinta: '#2f5248', acento: '#5f8a7d' }, // eucalipto
+  { fondo: '#f1e6e8', tinta: '#7d4a55', acento: '#b07a86' }, // rosa viejo
+]
+export const tonoDe = (cat: CategoriaId | undefined): Tono => {
+  const i = categorias.findIndex((c) => c.id === cat)
+  return TONOS[(i < 0 ? 0 : i) % TONOS.length]
+}
 export const categoriasActivas = () => categorias.filter((c) => c.activa && servicios.some((s) => s.activo && s.categoria === c.id))
 export const serviciosDe = (cat: CategoriaId) => servicios.filter((s) => s.activo && s.categoria === cat)
 
