@@ -39,6 +39,8 @@ export interface Cobro {
   /** lo que se sumó durante el turno */
   extras: Extra[]
   medio: MedioPago
+  /** con "otro" medio: qué fue (QR, gift card, canje…) para que quede aclarado */
+  detalleMedio?: string
   propina: number
   ts: number
   /** transferencia confirmada en la cuenta del estudio */
@@ -409,7 +411,16 @@ function cobroDemo(t: Turno): Partial<Turno> {
   const s = servicios.find((x) => x.id === t.servicioId)
   const posibles = categorias.find((c) => c.id === s?.categoria)?.extras ?? []
   const extras = r % 3 === 0 && posibles.length ? [posibles[(r >>> 4) % posibles.length]] : []
-  return { cobro: { monto: s?.precio ?? 0, extras, medio: r % 17 === 0 ? 'otro' : MEDIOS_DEMO[(r >>> 5) % 2], propina: r % 5 === 0 ? 1000 : 0, ts: Date.now() } }
+  const [y, mo, d] = t.fecha.split('-').map(Number)
+  const fin = new Date(y, mo - 1, d, 0, aMin(t.hora) + duracionDe(t) + 2 + (r % 9)).getTime()
+  const otro = r % 17 === 0
+  return {
+    cobro: {
+      monto: s?.precio ?? 0, extras, medio: otro ? 'otro' : MEDIOS_DEMO[(r >>> 5) % 2],
+      ...(otro ? { detalleMedio: ['Gift card', 'QR de Mercado Pago', 'Canje'][r % 3] } : {}),
+      propina: r % 5 === 0 ? 1000 : 0, ts: Math.min(fin, Date.now()),
+    },
+  }
 }
 
 function sembrarCobrosDemo() {

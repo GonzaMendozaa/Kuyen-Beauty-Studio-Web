@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  Bank, CaretLeft, CaretRight, Check, ClockCounterClockwise, Copy, DownloadSimple, LockSimple, LockSimpleOpen, Money, Plus, Prohibit, Receipt, X,
+  Bank, CaretLeft, CaretRight, Check, ClockCounterClockwise, Copy, DotsThreeCircle, DownloadSimple, LockSimple, LockSimpleOpen, Money, Plus, Prohibit, Receipt, X,
 } from '@phosphor-icons/react'
 import { categorias, mediosPago, precio, servicios, type MedioPago } from '../data'
 import {
@@ -9,12 +9,15 @@ import {
 } from '../agenda'
 import { Chip, Dato, Panel, Vacio } from './Admin'
 import { Contador } from '../components/Vida'
+import { TurnosCaja } from './TurnosCaja'
 
 /* Caja: cobro en un toque (servicio reservado + extras), ausentes, cierre con animación,
    exportación a CSV y libro histórico por mes. */
 
 const EASE = [0.16, 1, 0.3, 1] as const
 const nombreMedio = (m: MedioPago) => mediosPago.find((x) => x.id === m)?.nombre ?? m
+const medioTxt = (c: { medio: MedioPago; detalleMedio?: string }) => (c.medio === 'otro' && c.detalleMedio ? c.detalleMedio : nombreMedio(c.medio))
+const SUGERENCIAS_OTRO = ['QR de Mercado Pago', 'Gift card', 'Canje', 'Seña previa']
 const horaDe = (ts: number) => new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ts))
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 const soloNum = (s: string) => Number(s.replace(/\D/g, '')) || 0
@@ -114,68 +117,53 @@ function CajaDia({ quien, fecha, setFecha, onHistorial }: { quien: string; fecha
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        {/* Turnos del día */}
-        <section className="overflow-hidden rounded-xl border border-linea bg-papel">
-          <div className="flex items-center justify-between border-b border-linea px-4 py-3">
-            <p className="font-medium">Turnos del día</p>
-            <p className="text-[13px] text-gris">{r.pendientes.length ? `${r.pendientes.length} por cobrar` : 'Todo registrado'}</p>
-          </div>
-          {ordenados.length === 0 ? (
-            <div className="p-4"><Vacio texto="No hay turnos este día." /></div>
-          ) : (
-            <ul className="divide-y divide-linea">
-              {ordenados.map((t, i) => {
-                const s = servicios.find((x) => x.id === t.servicioId)
-                return (
-                  <motion.li
-                    layout
-                    key={t.id}
-                    initial={{ opacity: 0, x: -8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: Math.min(i, 12) * 0.035, duration: 0.4, ease: EASE }}
-                    className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
-                    <span className="font-serif text-[19px] tabular-nums">{t.hora}</span>
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">{t.nombre}</span>
-                      <span className="block truncate text-[13px] text-gris">{s?.nombre ?? 'Servicio'} · {nombreDe(t.profesionalId)}</span>
-                    </span>
-                    {t.cobro ? (
-                      <button
-                        onClick={() => !cerrado && editarTurno(t.id, { cobro: undefined })}
-                        disabled={cerrado}
-                        className="min-h-[44px] rounded-md px-1 text-right enabled:hover:bg-hueso"
-                        title={cerrado ? undefined : 'Tocá para deshacer el cobro'}
-                      >
-                        <span className="flex items-center justify-end gap-1 whitespace-nowrap font-medium tabular-nums">
-                          <Check size={14} weight="bold" className="text-salvia-tx" /> {precio(totalCobro(t.cobro) + t.cobro.propina)}
-                        </span>
-                        <span className="block text-[12px] text-salvia-tx">
-                          {nombreMedio(t.cobro.medio)}{t.cobro.extras.length ? ` · ${t.cobro.extras.length} extra${t.cobro.extras.length > 1 ? 's' : ''}` : ''}
-                        </span>
-                        {!cerrado && <span className="sr-only">Deshacer cobro</span>}
-                      </button>
-                    ) : t.ausente ? (
-                      <button
-                        onClick={() => !cerrado && editarTurno(t.id, { ausente: false })}
-                        disabled={cerrado}
-                        className="min-h-[44px] rounded-full px-2"
-                        title={cerrado ? undefined : 'Tocá para deshacer'}
-                      >
-                        <span className="rounded-full bg-rojo-bg px-2.5 py-1 text-[12px] text-rojo">No vino</span>
-                      </button>
-                    ) : cerrado ? (
-                      <span className="text-[13px] text-gris">Sin registrar</span>
-                    ) : (
-                      <button onClick={() => setCobrando(t)} className="btn-primario min-h-[44px] px-4 text-[14px]">
-                        Cobrar
-                      </button>
-                    )}
-                  </motion.li>
-                )
-              })}
-            </ul>
-          )}
-        </section>
+        {/* Turnos del día: por horario o en el orden en que se fueron cobrando */}
+        <TurnosCaja fecha={fecha} turnos={ordenados} pendientes={r.pendientes.length} cerrado={cerrado} nombreDe={nombreDe} accion={(t) => (
+          <>
+    {t.cobro ? (
+      <button
+        onClick={() => !cerrado && editarTurno(t.id, { cobro: undefined })}
+        disabled={cerrado}
+        className="min-h-[44px] rounded-md px-1 text-right enabled:hover:bg-hueso"
+        title={cerrado ? undefined : 'Tocá para deshacer el cobro'}
+      >
+        <span className="flex items-center justify-end gap-1 whitespace-nowrap font-medium tabular-nums">
+          <Check size={14} weight="bold" className="text-salvia-tx" /> {precio(totalCobro(t.cobro) + t.cobro.propina)}
+        </span>
+        <span className="block text-[12px] text-salvia-tx">
+          {medioTxt(t.cobro)}{t.cobro.extras.length ? ` · ${t.cobro.extras.length} extra${t.cobro.extras.length > 1 ? 's' : ''}` : ''}
+        </span>
+        {!cerrado && <span className="sr-only">Deshacer cobro</span>}
+      </button>
+    ) : t.ausente ? (
+      <button
+        onClick={() => !cerrado && editarTurno(t.id, { ausente: false })}
+        disabled={cerrado}
+        className="min-h-[44px] rounded-full px-2"
+        title={cerrado ? undefined : 'Tocá para deshacer'}
+      >
+        <span className="rounded-full bg-rojo-bg px-2.5 py-1 text-[12px] text-rojo">No vino</span>
+      </button>
+    ) : cerrado ? (
+      <span className="text-[13px] text-gris">Sin registrar</span>
+    ) : (
+      <span className="flex items-center gap-1.5">
+        <button
+          onClick={() => editarTurno(t.id, { ausente: true, cobro: undefined })}
+          className="grid h-11 w-11 place-items-center rounded-full border border-rojo/25 bg-rojo-bg text-rojo active:scale-95 sm:w-auto sm:px-3"
+          aria-label={`${t.nombre} no vino`}
+          title="No vino o canceló"
+        >
+          <Prohibit size={18} weight="bold" />
+          <span className="hidden text-[13px] font-medium sm:ml-1 sm:inline">No vino</span>
+        </button>
+        <button onClick={() => setCobrando(t)} className="btn-primario min-h-[44px] px-4 text-[14px]">
+          Cobrar
+        </button>
+      </span>
+    )}
+          </>
+        )} />
 
         <div className="grid h-fit gap-5">
           <Arqueo key={fecha} r={r} fecha={fecha} cerrado={cerrado} contado={cerrado ? cierre.contado : contado} onContado={setContado} />
@@ -509,7 +497,7 @@ function Liquidacion({ r, fecha, cerrado }: { r: Resumen; fecha: string; cerrado
 }
 
 /* ======================= COBRO EN UN TOQUE ======================= */
-type CobroNuevo = { monto: number; extras: Extra[]; medio: MedioPago; propina: number }
+type CobroNuevo = { monto: number; extras: Extra[]; medio: MedioPago; detalleMedio?: string; propina: number }
 
 function FormCobro({
   turno, profesional, onCerrar, onCobrar, onAusente,
@@ -525,6 +513,7 @@ function FormCobro({
   const [conPropina, setConPropina] = useState(false)
   const [propina, setPropina] = useState('')
   const [otroMedio, setOtroMedio] = useState(false)
+  const [detalleOtro, setDetalleOtro] = useState('')
   const m = soloNum(monto)
   const pr = conPropina ? soloNum(propina) : 0
   const sumaExtras = extras.reduce((a, x) => a + x.monto, 0)
@@ -540,7 +529,9 @@ function FormCobro({
     setOtroDesc('')
     setOtroMonto('')
   }
-  const cobrar = (medio: MedioPago) => valido && onCobrar({ monto: m, extras, medio, propina: pr })
+  const detalleOk = detalleOtro.trim().length >= 3
+  const cobrar = (medio: MedioPago) =>
+    valido && (medio !== 'otro' || detalleOk) && onCobrar({ monto: m, extras, medio, propina: pr, ...(medio === 'otro' ? { detalleMedio: detalleOtro.trim() } : {}) })
 
   return (
     <Panel titulo="Cobrar turno" onCerrar={onCerrar}>
@@ -640,28 +631,72 @@ function FormCobro({
             <span className="text-gris">Total</span>
             <span className="font-serif text-[36px] leading-none"><Contador valor={precio(total)} /></span>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => cobrar('efectivo')} disabled={!valido} className="btn min-h-[60px] flex-col gap-0.5 rounded-xl bg-verde text-papel active:scale-[0.98] disabled:opacity-40">
-              <Money size={22} weight="bold" /> <span className="text-[15px]">Efectivo</span>
+          <div className="grid grid-cols-3 gap-2">
+            <button type="button" onClick={() => cobrar('efectivo')} disabled={!valido} className="btn min-h-[64px] flex-col gap-0.5 rounded-xl bg-verde px-1 text-papel active:scale-[0.98] disabled:opacity-40">
+              <Money size={22} weight="bold" /> <span className="text-[14px]">Efectivo</span>
             </button>
-            <button type="button" onClick={() => cobrar('transferencia')} disabled={!valido} className="btn min-h-[60px] flex-col gap-0.5 rounded-xl bg-madera text-papel active:scale-[0.98] disabled:opacity-40">
-              <Bank size={22} weight="bold" /> <span className="text-[15px]">Transferencia</span>
+            <button type="button" onClick={() => cobrar('transferencia')} disabled={!valido} className="btn min-h-[64px] flex-col gap-0.5 rounded-xl bg-madera px-1 text-papel active:scale-[0.98] disabled:opacity-40">
+              <Bank size={22} weight="bold" /> <span className="text-[14px]">Transferencia</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setOtroMedio((v) => !v)}
+              aria-expanded={otroMedio}
+              disabled={!valido}
+              className={`btn min-h-[64px] flex-col gap-0.5 rounded-xl border px-1 active:scale-[0.98] disabled:opacity-40 ${otroMedio ? 'border-tinta bg-tinta text-papel' : 'border-linea bg-hueso text-tinta'}`}
+            >
+              <DotsThreeCircle size={22} weight="bold" /> <span className="text-[14px]">Otro</span>
             </button>
           </div>
-          <div className="mt-2 flex items-center justify-between">
-            <button type="button" onClick={onAusente} className="flex min-h-[44px] items-center gap-1.5 text-[14px] text-gris hover:text-rojo">
-              <Prohibit size={15} weight="bold" /> No vino
-            </button>
-            {otroMedio ? (
-              <button type="button" onClick={() => cobrar('otro')} disabled={!valido} className="min-h-[44px] text-[14px] font-medium text-tinta underline">
-                Confirmar con otro medio
-              </button>
-            ) : (
-              <button type="button" onClick={() => setOtroMedio(true)} className="min-h-[44px] text-[14px] text-gris hover:text-tinta">
-                Otro medio de pago
-              </button>
+          <AnimatePresence initial={false}>
+            {otroMedio && (
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                className="overflow-hidden"
+              >
+                <div className="mt-3 grid gap-2 rounded-xl border border-linea bg-hueso/60 p-3">
+                  <label htmlFor="c-otro" className="text-[14px] font-medium">¿Cómo pagó?</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SUGERENCIAS_OTRO.map((x) => (
+                      <button
+                        key={x}
+                        type="button"
+                        onClick={() => setDetalleOtro(x)}
+                        aria-pressed={detalleOtro === x}
+                        className={`min-h-[34px] rounded-full border px-3 text-[13px] ${detalleOtro === x ? 'border-tinta bg-tinta text-papel' : 'border-linea bg-papel text-gris'}`}
+                      >
+                        {x}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    id="c-otro"
+                    className="campo h-11"
+                    placeholder="Ej.: pagó con gift card de cumpleaños"
+                    value={detalleOtro}
+                    maxLength={80}
+                    onChange={(e) => setDetalleOtro(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && cobrar('otro')}
+                    autoFocus
+                  />
+                  <p className="text-[12px] text-gris">Queda anotado en la caja y en el cierre, así nadie se queda con la duda.</p>
+                  <button type="button" onClick={() => cobrar('otro')} disabled={!valido || !detalleOk} className="btn-oscuro min-h-[48px] disabled:opacity-40">
+                    <Check size={16} weight="bold" /> Confirmar cobro
+                  </button>
+                </div>
+              </motion.div>
             )}
-          </div>
+          </AnimatePresence>
+          <button
+            type="button"
+            onClick={onAusente}
+            className="btn mt-2 min-h-[52px] w-full rounded-xl border border-rojo/25 bg-rojo-bg text-[15px] font-medium text-rojo active:scale-[0.98]"
+          >
+            <Prohibit size={18} weight="bold" /> No vino o canceló
+          </button>
         </div>
       </div>
     </Panel>
@@ -741,7 +776,7 @@ function filasCsv(dias: { fecha: string; r: Resumen }[]) {
       const com = c && l && !l.profesional.duena ? Math.round((totalCobro(c) * (l.profesional.comision ?? 0)) / 100) : 0
       filas.push([
         fecha, t.hora, t.nombre, nombreServ(t.servicioId), l?.profesional.nombre ?? '',
-        c ? 'Cobrado' : t.ausente ? 'No vino' : 'Sin cobrar', c ? nombreMedio(c.medio) : '',
+        c ? 'Cobrado' : t.ausente ? 'No vino' : 'Sin cobrar', c ? (c.detalleMedio ? `${nombreMedio(c.medio)}: ${c.detalleMedio}` : nombreMedio(c.medio)) : '',
         String(c?.monto ?? 0), c?.extras.map((x) => x.desc).join(' + ') ?? '', String(c ? c.extras.reduce((a, x) => a + x.monto, 0) : 0),
         String(c?.propina ?? 0), String(c ? totalCobro(c) + c.propina : 0), String(com),
       ])
