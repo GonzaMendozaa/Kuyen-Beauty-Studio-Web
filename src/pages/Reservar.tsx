@@ -231,7 +231,7 @@ function Contexto({ servicio, prof, fecha, onCambiar }: { servicio: Servicio; pr
   const cat = categorias.find((c) => c.id === servicio.categoria)!
   return (
     <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="px-5 sm:px-8">
-      <div className="flex items-center gap-3 rounded-xl border-l-2 border-dorado bg-papel p-3 pr-4">
+      <div className="flex items-center gap-3 rounded-xl border border-linea bg-papel p-3 pr-4">
         <img src={prof?.foto ?? cat.foto} alt="" className="arco h-12 w-10 object-cover" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-[12px] text-gris">
