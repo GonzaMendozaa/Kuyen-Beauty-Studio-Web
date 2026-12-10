@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useScroll, useTransform } from 'motion/react'
-import { ArrowLeft, ArrowRight, CalendarCheck, Clock, HandHeart, MapPin, Minus, Plus, Sparkle } from '@phosphor-icons/react'
+import { ArrowRight, CalendarCheck, Clock, HandHeart, MapPin, Minus, Plus, Sparkle } from '@phosphor-icons/react'
 import { categoriasActivas, serviciosDe, duracionTxt, ESTUDIO, faqs, horarios, img, precio, servicios, type CategoriaId } from '../data'
 import { fechaLarga, isoLocal, proximoLibre, useTurnos } from '../agenda'
-import { Isotipo, Ramita } from '../components/Marca'
+import { Isotipo } from '../components/Marca'
 import { FotoViva, Marquesina, TextoRevelado } from '../components/Vida'
+import { FotoQueCrece, GaleriaHorizontal, TextoQueSeIlumina } from '../components/Cinematico'
 import { Revelar } from '../components/Revelar'
 
 export function Inicio({ onReservar }: { onReservar: (id: string) => void }) {
@@ -12,6 +13,7 @@ export function Inicio({ onReservar }: { onReservar: (id: string) => void }) {
     <>
       <Heroe />
       <Banda />
+      <Manifiesto />
       <Servicios onReservar={onReservar} />
       <ComoReservar />
       <Espacio />
@@ -135,6 +137,17 @@ function Banda() {
     <div className="border-y border-linea bg-verde py-5 font-serif text-[26px] italic text-papel md:py-6 md:text-[34px]">
       <Marquesina items={[...nombres, ...nombres]} separador={<Isotipo className="h-6 w-6 shrink-0 text-dorado md:h-7 md:w-7" />} />
     </div>
+  )
+}
+
+/* ---------------- Manifiesto: el texto se enciende mientras bajás ---------------- */
+function Manifiesto() {
+  return (
+    <TextoQueSeIlumina
+      texto="Küyen significa luna. Como ella, creemos en los ciclos: en frenar, cuidarte y volver a brillar. Por eso cada turno es un ritual tranquilo, con tiempo para vos, manos expertas y un espacio pensado para que salgas sintiéndote en armonía."
+      destacadas={['luna', 'brillar', 'ritual', 'armonía']}
+      arriba={<p className="eyebrow flex items-center gap-2"><Isotipo className="h-5 w-5 text-dorado" /> Nuestra esencia</p>}
+    />
   )
 }
 
@@ -323,72 +336,42 @@ const fotosEspacio = [
 ]
 
 function Espacio() {
-  const ref = useRef<HTMLDivElement>(null)
-  const { scrollXProgress } = useScroll({ container: ref })
-  const mover = (dir: 1 | -1) => {
-    const el = ref.current
-    if (!el) return
-    const card = el.querySelector('li') as HTMLElement | null
-    el.scrollBy({ left: dir * ((card?.offsetWidth ?? 320) + 20), behavior: 'smooth' })
-  }
   return (
-    <section id="espacio" className="relative overflow-hidden py-20 md:py-28">
-      <Ramita className="pointer-events-none absolute right-[4%] top-10 hidden h-48 w-36 text-dorado/40 md:block" />
-      <div className="mx-auto max-w-[1240px] px-5 md:px-8">
-        <Revelar>
-          <div className="grid gap-6 md:grid-cols-12">
-            <div className="md:col-span-6">
-              <p className="eyebrow">El espacio</p>
-              <TextoRevelado como="h2" className="mt-3 font-serif text-[38px] leading-[1.05] tracking-[-0.01em] md:text-[48px]">
-                Un lugar cálido, natural y elegante
-              </TextoRevelado>
-            </div>
-            <p className="self-end text-gris md:col-span-5 md:col-start-8">
-              Madera clara, detalles dorados, terciopelo verde y luz cálida. Lo pensamos para que la belleza se viva en calma.
-            </p>
+    <section id="espacio" className="relative">
+      {/* la foto del local crece desde un arco hasta ocupar toda la pantalla */}
+      <FotoQueCrece src={img.interior} alt="Interior de Küyen con mesas de manicura y muro de esmaltes en arco">
+        <div className="mx-auto w-full max-w-[1240px] px-5 pb-28 text-papel md:px-8 md:pb-20">
+          <p className="text-[13px] tracking-[0.18em] text-[#cbb27f]">EL ESPACIO</p>
+          <h2 className="mt-3 max-w-[16ch] font-serif text-[44px] leading-[1.02] tracking-[-0.01em] md:text-[72px]">Un lugar cálido, natural y elegante</h2>
+          <p className="mt-4 max-w-[46ch] text-papel/80">Madera clara, detalles dorados, terciopelo verde y luz cálida. Lo pensamos para que la belleza se viva en calma.</p>
+        </div>
+      </FotoQueCrece>
+
+      {/* la galería avanza de costado mientras bajás */}
+      <GaleriaHorizontal
+        encabezado={
+          <div className="mx-auto mb-8 flex w-full max-w-[1240px] items-end justify-between px-5 md:px-8">
+            <p className="font-serif text-[30px] leading-tight md:text-[40px]">Recorré el estudio</p>
+            <p className="hidden text-[14px] text-gris sm:block">Seguí bajando</p>
           </div>
-        </Revelar>
-      </div>
-      <div
-        ref={ref}
-        className="no-scrollbar mt-12 flex snap-x snap-mandatory gap-5 overflow-x-auto scroll-smooth px-5 md:px-[max(2rem,calc((100vw_-_1240px)/2_+_2rem))]"
-        tabIndex={0}
-        aria-label="Galería del estudio"
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowRight') mover(1)
-          if (e.key === 'ArrowLeft') mover(-1)
-        }}
+        }
       >
-        <ul className="flex gap-5">
+        <ul className="flex gap-5 px-5 md:gap-8 md:px-[max(2rem,calc((100vw_-_1240px)/2_+_2rem))]" aria-label="Galería del estudio">
           {fotosEspacio.map((f, i) => (
-            <motion.li
-              key={f.t}
-              className="group w-[78vw] shrink-0 snap-start sm:w-[380px]"
-              initial={{ opacity: 0, y: 30 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: '-30px' }}
-              transition={{ delay: Math.min(i, 3) * 0.1, duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-            >
-              <div className={`overflow-hidden bg-beige ${i % 2 ? 'aspect-[4/3] rounded-[14px] sm:mt-16' : 'arco aspect-[3/4]'}`}>
+            <li key={f.t} className="group w-[68vw] shrink-0 sm:w-[340px] lg:w-[380px]">
+              <div className={`overflow-hidden bg-beige ${i % 2 ? 'aspect-[4/3] rounded-[14px] sm:mt-20' : 'arco aspect-[3/4]'}`}>
                 <img src={f.src} alt={f.t} loading="lazy" className="h-full w-full object-cover transition duration-[1200ms] ease-out group-hover:scale-[1.06]" />
               </div>
               <p className="mt-4 font-serif text-[22px]">{f.t}</p>
               <p className="text-[15px] text-gris">{f.d}</p>
-            </motion.li>
+            </li>
           ))}
+          <li className="flex w-[60vw] shrink-0 flex-col justify-center sm:w-[320px]">
+            <p className="font-serif text-[34px] leading-tight">Te esperamos en Villa Luzuriaga</p>
+            <a href="#reservar" className="btn-primario mt-6 w-fit">Reservar turno <ArrowRight size={18} weight="bold" /></a>
+          </li>
         </ul>
-      </div>
-      <div className="mx-auto mt-8 flex max-w-[1240px] items-center justify-end gap-2 px-5 md:px-8">
-        <div className="mr-auto h-px flex-1 max-w-[280px] overflow-hidden bg-linea" aria-hidden="true">
-          <motion.div className="h-full origin-left bg-verde" style={{ scaleX: scrollXProgress }} />
-        </div>
-        <button onClick={() => mover(-1)} className="btn-borde h-11 w-11 px-0" aria-label="Anterior">
-          <ArrowLeft size={18} weight="bold" />
-        </button>
-        <button onClick={() => mover(1)} className="btn-borde h-11 w-11 px-0" aria-label="Siguiente">
-          <ArrowRight size={18} weight="bold" />
-        </button>
-      </div>
+      </GaleriaHorizontal>
     </section>
   )
 }
