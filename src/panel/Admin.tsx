@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  CalendarBlank, CashRegister, SignOut, CaretLeft, CaretRight, Camera, Phone, Plus, UsersThree, X,
+  CalendarBlank, CashRegister, Check, Copy, SignOut, CaretLeft, CaretRight, Camera, Phone, Plus, UsersThree, X,
 } from '@phosphor-icons/react'
 import { categorias, duracionTxt, fotoDeCategoria, horarios, precio, servicios, type CategoriaId, type Profesional } from '../data'
-import { aHora, aMin, duracionDe, fechaLarga, isoLocal, nuevoId, ocupacion, sumarDias, useAgenda, type Turno } from '../agenda'
+import { type SesionPanel, emailEnUso, hashClave, aHora, aMin, duracionDe, fechaLarga, isoLocal, nuevoId, ocupacion, sumarDias, useAgenda, type Turno } from '../agenda'
 import { Isotipo } from '../components/Marca'
 import { Caja } from './Caja'
 
@@ -15,11 +15,7 @@ type Vista = 'agenda' | 'caja' | 'equipo'
 const EASE = [0.16, 1, 0.3, 1] as const
 const DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
 
-export interface Sesion {
-  rol: 'duena' | 'profesional'
-  nombre: string
-  profId?: string
-}
+export type Sesion = SesionPanel
 
 export function Admin({ sesion, onSalir }: { sesion: Sesion; onSalir: () => void }) {
   const [vista, setVista] = useState<Vista>('agenda')
@@ -444,6 +440,7 @@ function Equipo() {
   const { personal, turnos, cambiarActivo } = useAgenda()
   const [editando, setEditando] = useState<Profesional | 'nuevo' | null>(null)
   const [verBajas, setVerBajas] = useState(false)
+  const [credenciales, setCredenciales] = useState<Credenciales | null>(null)
   const hoy = isoLocal(new Date())
   const lista = personal.filter((p) => (verBajas ? !p.activo : p.activo))
   const bajas = personal.filter((p) => !p.activo).length
@@ -497,6 +494,7 @@ function Equipo() {
                       {[1, 2, 3, 4, 5, 6, 0].filter((d) => p.dias.includes(d)).map((d) => DIAS_CORTOS[d]).join(' · ') || 'Sin días asignados'}
                     </p>
                     <p className="text-[13px] text-gris">{proximos} turnos próximos · comisión {p.comision ?? 40}%</p>
+                    <p className="truncate text-[13px] text-gris">{p.email ? `Acceso: ${p.email}` : 'Sin acceso al panel'}</p>
                     <div className="mt-auto flex gap-4 pt-3 text-[14px]">
                       <button className="min-h-[40px] font-medium text-verde hover:underline" onClick={() => setEditando(p)}>Editar</button>
                       {p.activo ? (
@@ -515,10 +513,47 @@ function Equipo() {
       <p className="mt-6 text-[13px] text-gris">Dar de baja no borra su historial: deja de aparecer en la reserva y en la agenda. Sus turnos ya tomados se mantienen.</p>
 
       <AnimatePresence>
-        {editando && <FormProfesional inicial={editando === 'nuevo' ? null : editando} onCerrar={() => setEditando(null)} />}
+        {editando && (
+          <FormProfesional
+            inicial={editando === 'nuevo' ? null : editando}
+            onCerrar={() => setEditando(null)}
+            onCredenciales={(c) => {
+              setEditando(null)
+              setCredenciales(c)
+            }}
+          />
+        )}
+        {credenciales && <TarjetaCredenciales c={credenciales} onCerrar={() => setCredenciales(null)} />}
       </AnimatePresence>
     </div>
   )
+}
+
+/* ---------- credenciales generadas por la administración ---------- */
+const PALABRAS = ['olivo', 'luna', 'salvia', 'arcilla', 'ambar', 'jazmin', 'lino', 'cedro', 'menta', 'trigo']
+function generarClave() {
+  const r = crypto.getRandomValues(new Uint32Array(2))
+  return `${PALABRAS[r[0] % PALABRAS.length]}${String(1000 + (r[1] % 9000))}`
+}
+function usuarioDesdeNombre(nombre: string, id: string) {
+  const base =
+    nombre
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '.')
+      .replace(/^\.|\.$/g, '') || 'profesional'
+  let email = `${base}@kuyen.com`
+  for (let n = 2; emailEnUso(email, id); n++) email = `${base}${n}@kuyen.com`
+  return email
+}
+
+export interface Credenciales {
+  nombre: string
+  email: string
+  clave: string
+  nuevo: boolean
 }
 
 /** Reduce la foto a 480px de lado mayor y la guarda como JPEG embebido. */
@@ -540,7 +575,7 @@ function leerFoto(file: File): Promise<string> {
   })
 }
 
-function FormProfesional({ inicial, onCerrar }: { inicial: Profesional | null; onCerrar: () => void }) {
+function FormProfesional({ inicial, onCerrar, onCredenciales }: { inicial: Profesional | null; onCerrar: () => void; onCredenciales: (c: Credenciales) => void }) {
   const { guardarProfesional } = useAgenda()
   const [p, setP] = useState<Profesional>(
     () => inicial ?? { id: nuevoId(), nombre: '', rol: '', categorias: [], foto: '', dias: [1, 2, 3, 4, 5], activo: true, comision: 40 },
@@ -553,18 +588,34 @@ function FormProfesional({ inicial, onCerrar }: { inicial: Profesional | null; o
     dias: p.dias.length === 0 ? 'Elegí al menos un día.' : null,
     comision: p.comision === undefined || p.comision < 0 || p.comision > 100 || Number.isNaN(p.comision) ? 'Entre 0 y 100.' : null,
   }
-  const valido = !errores.nombre && !errores.categorias && !errores.dias && !errores.comision
+  // alta: el usuario se arma con el nombre y la contraseña se genera sola
+  const [clave, setClave] = useState(() => (inicial ? '' : generarClave()))
+  const [emailManual, setEmailManual] = useState(!!inicial)
+  const emailFinal = emailManual ? p.email ?? '' : usuarioDesdeNombre(p.nombre, p.id)
+  const errEmail = !emailFinal.trim()
+    ? 'Escribí el email con el que va a ingresar.'
+    : !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailFinal.trim())
+      ? 'El email no parece válido.'
+      : emailEnUso(emailFinal, p.id)
+        ? 'Ese email ya lo usa otra cuenta.'
+        : null
+  const errClave = !inicial && clave.length < 6 ? 'Mínimo 6 caracteres.' : inicial && clave && clave.length < 6 ? 'Mínimo 6 caracteres.' : null
+  const valido = !errores.nombre && !errores.categorias && !errores.dias && !errores.comision && !errEmail && !errClave
   const foto = p.foto || fotoDeCategoria(p.categorias[0])
   const serviciosQueHace = useMemo(() => servicios.filter((s) => p.categorias.includes(s.categoria)).length, [p.categorias])
 
   const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v])
 
-  const guardar = (e: React.FormEvent) => {
+  const guardar = async (e: React.FormEvent) => {
     e.preventDefault()
     setTocado(true)
     if (!valido) return
-    guardarProfesional({ ...p, nombre: p.nombre.trim(), rol: p.rol.trim() || 'Profesional', foto })
-    onCerrar()
+    const claveHash = clave ? await hashClave(clave) : p.claveHash
+    const email = emailFinal.trim().toLowerCase()
+    guardarProfesional({ ...p, nombre: p.nombre.trim(), rol: p.rol.trim() || 'Profesional', foto, email, claveHash })
+    // si se creó la cuenta o se cambió la contraseña, se muestran los datos para compartirlos
+    if (clave) onCredenciales({ nombre: p.nombre.trim(), email, clave, nuevo: !inicial })
+    else onCerrar()
   }
 
   return (
@@ -604,6 +655,49 @@ function FormProfesional({ inicial, onCerrar }: { inicial: Profesional | null; o
           <label htmlFor="p-rol" className="text-[14px] font-medium">Especialidad <span className="font-normal text-gris">(se muestra a la clienta)</span></label>
           <input id="p-rol" className="campo" value={p.rol} onChange={(e) => setP({ ...p, rol: e.target.value })} placeholder="Ej.: Manicura y nail art" />
         </div>
+
+        <fieldset className="grid gap-4 rounded-xl border border-linea p-4">
+          <legend className="px-1 text-[14px] font-medium">Acceso al panel</legend>
+          <div className="grid gap-2">
+            <label htmlFor="p-email" className="text-[14px]">Usuario (email)</label>
+            <input
+              id="p-email"
+              type="email"
+              autoComplete="off"
+              className="campo"
+              value={emailFinal}
+              onChange={(e) => {
+                setEmailManual(true)
+                setP({ ...p, email: e.target.value })
+              }}
+              placeholder="Se arma con el nombre"
+              aria-invalid={tocado && !!errEmail}
+            />
+            <p className={`text-[13px] ${tocado && errEmail ? 'text-rojo' : 'text-gris'}`}>
+              {tocado && errEmail ? errEmail : emailManual ? 'Podés usar su email personal si preferís.' : 'Se genera con el nombre. Podés cambiarlo.'}
+            </p>
+          </div>
+          <div className="grid gap-2">
+            <p className="text-[14px]">Contraseña</p>
+            {clave ? (
+              <div className="flex items-center gap-2">
+                <span className="campo flex flex-1 items-center font-mono tracking-wide">{clave}</span>
+                <button type="button" className="btn-borde px-3 text-[14px]" onClick={() => setClave(generarClave())}>Generar otra</button>
+              </div>
+            ) : (
+              <button type="button" className="btn-borde justify-start" onClick={() => setClave(generarClave())}>
+                Restablecer contraseña
+              </button>
+            )}
+            <p className={`text-[13px] ${tocado && errClave ? 'text-rojo' : 'text-gris'}`}>
+              {tocado && errClave
+                ? errClave
+                : clave
+                  ? 'Se genera sola. Al guardar te mostramos el usuario y la contraseña para enviárselos.'
+                  : 'Genera una contraseña nueva si la olvidó.'}
+            </p>
+          </div>
+        </fieldset>
 
         <fieldset className="grid gap-2">
           <legend className="mb-2 text-[14px] font-medium">Qué servicios hace</legend>
@@ -667,6 +761,42 @@ function FormProfesional({ inicial, onCerrar }: { inicial: Profesional | null; o
           <button type="button" className="min-h-[44px] text-[14px] text-gris hover:text-tinta" onClick={onCerrar}>Cancelar</button>
         </div>
       </form>
+    </Panel>
+  )
+}
+
+function TarjetaCredenciales({ c, onCerrar }: { c: Credenciales; onCerrar: () => void }) {
+  const [copiado, setCopiado] = useState(false)
+  const texto = `Hola ${c.nombre}! ${c.nuevo ? 'Ya tenés tu acceso' : 'Te restablecimos el acceso'} al panel de Küyen.\nUsuario: ${c.email}\nContraseña: ${c.clave}\nAhí vas a ver tu agenda del día.`
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(texto)
+      setCopiado(true)
+      setTimeout(() => setCopiado(false), 2000)
+    } catch {
+      /* el navegador no dejó copiar */
+    }
+  }
+  return (
+    <Panel titulo={c.nuevo ? 'Acceso creado' : 'Contraseña restablecida'} onCerrar={onCerrar}>
+      <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 220, damping: 16 }}
+        className="grid h-14 w-14 place-items-center rounded-full bg-verde text-papel">
+        <Check size={26} weight="bold" />
+      </motion.div>
+      <p className="mt-5 font-serif text-[32px] leading-tight">{c.nuevo ? `${c.nombre} ya está en el equipo` : `Nueva contraseña para ${c.nombre}`}</p>
+      <p className="mt-2 text-gris">Enviale estos datos. La contraseña no se vuelve a mostrar; si la pierde, la restablecés desde Equipo.</p>
+      <dl className="mt-6 rounded-xl bg-verde p-5 text-papel">
+        <dt className="text-[12px] tracking-[0.14em] text-[#cbb27f]">USUARIO</dt>
+        <dd className="mt-1 break-all font-mono text-[17px]">{c.email}</dd>
+        <dt className="mt-4 text-[12px] tracking-[0.14em] text-[#cbb27f]">CONTRASEÑA</dt>
+        <dd className="mt-1 font-mono text-[22px] tracking-wide">{c.clave}</dd>
+      </dl>
+      <div className="mt-6 grid gap-2">
+        <button className="btn-primario" onClick={copiar}>
+          {copiado ? <Check size={16} weight="bold" /> : <Copy size={16} weight="bold" />} {copiado ? 'Copiado' : 'Copiar mensaje para enviar'}
+        </button>
+        <button className="min-h-[44px] text-[14px] text-gris hover:text-tinta" onClick={onCerrar}>Listo</button>
+      </div>
     </Panel>
   )
 }

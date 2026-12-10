@@ -95,14 +95,21 @@ export interface Profesional {
   dias: number[] // días que trabaja: 0 = domingo … 6 = sábado
   activo: boolean
   comision?: number // % de lo cobrado que se lleva la profesional
+  email?: string // acceso al panel
+  claveHash?: string // SHA-256 de la contraseña (en producción lo maneja Supabase Auth)
 }
+
+// Contraseña de las cuentas de prueba: kuyen2026
+export const CLAVE_DEMO_HASH = 'af3f711da7c4f18cb268394dd0779ba2fdbb39ee5512ba997cda07377e3fe27e'
+
+export const cuentaAdminInicial = { email: 'admin@kuyen.com', nombre: 'Administración', claveHash: CLAVE_DEMO_HASH }
 
 // Equipo inicial de ejemplo. Desde el panel del estudio se agregan, editan y dan de baja.
 export const profesionalesIniciales: Profesional[] = [
-  { id: 'sofia', comision: 40, nombre: 'Sofía', rol: 'Manicura y nail art', categorias: ['unas'], foto: unas, dias: [1, 2, 3, 4, 5], activo: true },
-  { id: 'valentina', comision: 45, nombre: 'Valentina', rol: 'Cosmetóloga', categorias: ['faciales', 'depilacion'], foto: facial, dias: [2, 3, 4, 5, 6], activo: true },
-  { id: 'camila', comision: 40, nombre: 'Camila', rol: 'Cejas, pestañas y depilación', categorias: ['cejas', 'depilacion'], foto: cejas, dias: [1, 3, 5, 6], activo: true },
-  { id: 'lucia', comision: 35, nombre: 'Lucía', rol: 'Uñas y pedicura spa', categorias: ['unas'], foto: pedicura, dias: [1, 2, 4, 5, 6], activo: true },
+  { id: 'sofia', email: 'sofia@kuyen.com', claveHash: CLAVE_DEMO_HASH, comision: 40, nombre: 'Sofía', rol: 'Manicura y nail art', categorias: ['unas'], foto: unas, dias: [1, 2, 3, 4, 5], activo: true },
+  { id: 'valentina', email: 'valentina@kuyen.com', claveHash: CLAVE_DEMO_HASH, comision: 45, nombre: 'Valentina', rol: 'Cosmetóloga', categorias: ['faciales', 'depilacion'], foto: facial, dias: [2, 3, 4, 5, 6], activo: true },
+  { id: 'camila', email: 'camila@kuyen.com', claveHash: CLAVE_DEMO_HASH, comision: 40, nombre: 'Camila', rol: 'Cejas, pestañas y depilación', categorias: ['cejas', 'depilacion'], foto: cejas, dias: [1, 3, 5, 6], activo: true },
+  { id: 'lucia', email: 'lucia@kuyen.com', claveHash: CLAVE_DEMO_HASH, comision: 35, nombre: 'Lucía', rol: 'Uñas y pedicura spa', categorias: ['unas'], foto: pedicura, dias: [1, 2, 4, 5, 6], activo: true },
 ]
 
 export const fotoDeCategoria = (c: CategoriaId | undefined) => categorias.find((x) => x.id === c)?.foto ?? general

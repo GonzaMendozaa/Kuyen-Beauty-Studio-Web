@@ -13,7 +13,9 @@ Sitio del centro de estética Küyen (Villa Luzuriaga, Buenos Aires) con sistema
 
 La web de clientas y el panel son **dos aplicaciones con links distintos** que comparten el mismo código y datos. La landing no muestra nada de gestión.
 
-- **Ingreso por rol**: administración (ve todo) o profesional (solo su agenda).
+- **Ingreso con cuenta propia** (email y contraseña). El rol de la cuenta define qué se ve: administración ve Agenda, Caja y Equipo; una profesional, solo su agenda.
+- **Alta de personal desde Equipo**: la administración carga a la profesional y el panel le genera el usuario (a partir del nombre) y una contraseña; se muestran una sola vez con un botón para copiar el mensaje y enviárselo. Desde Editar se puede restablecer la contraseña.
+- Cuentas de prueba: `admin@kuyen.com`, `lucia@kuyen.com` (y sofia, valentina, camila). Contraseña: `kuyen2026`.
 
 - **Agenda**: día por día, una columna por profesional con cada turno (clienta, servicio, horario), línea de "ahora", resumen del día (turnos, facturación estimada, próximo turno) y detalle del turno con WhatsApp de la clienta y cancelación.
 - **Disponibilidad de la semana**: cuánto de su jornada tiene ocupada cada profesional, día por día.

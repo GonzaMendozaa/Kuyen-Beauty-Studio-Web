@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import { COMISION_POR_DEFECTO, DIAS_RESERVABLES, PASO_MINUTOS, horarios, profesionalesIniciales, servicios, type MedioPago, type Profesional, type Servicio } from './data'
+import { cuentaAdminInicial, COMISION_POR_DEFECTO, DIAS_RESERVABLES, PASO_MINUTOS, horarios, profesionalesIniciales, servicios, type MedioPago, type Profesional, type Servicio } from './data'
 
 /* Agenda del estudio: turnos + personal en un único almacén.
    Hoy persiste en localStorage; en producción estas funciones pasan a Supabase
@@ -99,6 +99,9 @@ let estado: Estado = {
     dias: p.dias ?? [1, 2, 3, 4, 5, 6],
     activo: p.activo ?? true,
     comision: p.comision ?? COMISION_POR_DEFECTO,
+    // datos guardados antes de que existieran las cuentas: se completan con las de prueba
+    email: p.email ?? profesionalesIniciales.find((x) => x.id === p.id)?.email,
+    claveHash: p.claveHash ?? profesionalesIniciales.find((x) => x.id === p.id)?.claveHash,
   })),
   cierres: leer<Record<string, Cierre>>(K_CIERRES, {}),
 }
@@ -166,6 +169,46 @@ export function useAgenda() {
 }
 /** Alias usado por las pantallas de clienta. */
 export const useTurnos = useAgenda
+
+/* ---------- acceso al panel ----------
+   Prototipo: valida contra las cuentas guardadas. En producción: Supabase Auth + tabla usuarios_panel. */
+export interface SesionPanel {
+  rol: 'duena' | 'profesional'
+  nombre: string
+  email: string
+  profId?: string
+}
+
+export async function hashClave(clave: string) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('kuyen:' + clave))
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+export const normalizarEmail = (e: string) => e.trim().toLowerCase()
+
+export async function ingresar(email: string, clave: string): Promise<SesionPanel | { error: string }> {
+  const e = normalizarEmail(email)
+  const h = await hashClave(clave)
+  if (e === cuentaAdminInicial.email && h === cuentaAdminInicial.claveHash) {
+    return { rol: 'duena', nombre: cuentaAdminInicial.nombre, email: e }
+  }
+  const p = estado.personal.find((x) => x.email && normalizarEmail(x.email) === e)
+  if (!p || p.claveHash !== h) return { error: 'El email o la contraseña no son correctos.' }
+  if (!p.activo) return { error: 'Tu cuenta está dada de baja. Hablá con la administración del estudio.' }
+  return { rol: 'profesional', nombre: p.nombre, email: e, profId: p.id }
+}
+
+/** Revisa que una sesión guardada siga siendo válida (por ejemplo, que la profesional no haya sido dada de baja). */
+export function sesionVigente(s: SesionPanel) {
+  if (s.rol === 'duena') return s.email === cuentaAdminInicial.email
+  const p = estado.personal.find((x) => x.id === s.profId)
+  return !!p && p.activo && !!p.email && normalizarEmail(p.email) === s.email
+}
+
+export const emailEnUso = (email: string, exceptoId?: string) => {
+  const e = normalizarEmail(email)
+  return e === cuentaAdminInicial.email || estado.personal.some((x) => x.id !== exceptoId && x.email && normalizarEmail(x.email) === e)
+}
 
 /* ---------- disponibilidad ---------- */
 export const profesionalesDe = (s: Servicio) => estado.personal.filter((p) => p.activo && p.categorias.includes(s.categoria))

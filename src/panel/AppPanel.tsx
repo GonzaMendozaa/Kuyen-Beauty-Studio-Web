@@ -1,37 +1,40 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowRight, Crown } from '@phosphor-icons/react'
+import { Eye, EyeSlash } from '@phosphor-icons/react'
 import { img } from '../data'
-import { useAgenda } from '../agenda'
+import { ingresar, sesionVigente, type SesionPanel } from '../agenda'
 import { Isotipo } from '../components/Marca'
-import { Admin, type Sesion } from './Admin'
+import { Admin } from './Admin'
 
 /* Panel del estudio: aplicación separada de la web de clientas.
-   Prototipo: se elige el perfil para entrar. En producción: email y contraseña con Supabase Auth,
-   y el rol (dueña o profesional) sale de la tabla de usuarios del estudio. */
+   Cada persona entra con su cuenta y el rol define qué ve:
+   administración ve agenda de todo el equipo, caja y equipo; una profesional, solo su agenda.
+   En producción: Supabase Auth + tabla usuarios_panel (ver supabase/migrations/0002). */
 
-const K_SESION = 'kuyen.sesion.v1'
+const K_SESION = 'kuyen.sesion.v2'
 const EASE = [0.16, 1, 0.3, 1] as const
 
-function leerSesion(): Sesion | null {
+function leerSesion(): SesionPanel | null {
   try {
-    const raw = sessionStorage.getItem(K_SESION)
-    return raw ? (JSON.parse(raw) as Sesion) : null
+    const raw = localStorage.getItem(K_SESION) ?? sessionStorage.getItem(K_SESION)
+    const s = raw ? (JSON.parse(raw) as SesionPanel) : null
+    return s && sesionVigente(s) ? s : null
   } catch {
     return null
   }
 }
 
 export function AppPanel() {
-  const [sesion, setSesion] = useState<Sesion | null>(leerSesion)
-  const entrar = (s: Sesion) => {
+  const [sesion, setSesion] = useState<SesionPanel | null>(leerSesion)
+  const entrar = (s: SesionPanel, recordar: boolean) => {
     try {
-      sessionStorage.setItem(K_SESION, JSON.stringify(s))
+      ;(recordar ? localStorage : sessionStorage).setItem(K_SESION, JSON.stringify(s))
     } catch { /* sin almacenamiento */ }
     setSesion(s)
   }
   const salir = () => {
     try {
+      localStorage.removeItem(K_SESION)
       sessionStorage.removeItem(K_SESION)
     } catch { /* sin almacenamiento */ }
     setSesion(null)
@@ -53,12 +56,34 @@ export function AppPanel() {
   )
 }
 
-function Ingreso({ onEntrar }: { onEntrar: (s: Sesion) => void }) {
-  const { activos } = useAgenda()
-  const perfiles: (Sesion & { detalle: string; foto?: string })[] = [
-    { rol: 'duena', nombre: 'Administración', detalle: 'Agenda de todo el equipo, disponibilidad y alta de personal' },
-    ...activos.map((p) => ({ rol: 'profesional' as const, nombre: p.nombre, profId: p.id, detalle: `Solo su agenda · ${p.rol}`, foto: p.foto })),
-  ]
+function Ingreso({ onEntrar }: { onEntrar: (s: SesionPanel, recordar: boolean) => void }) {
+  const [email, setEmail] = useState('')
+  const [clave, setClave] = useState('')
+  const [ver, setVer] = useState(false)
+  const [recordar, setRecordar] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [cargando, setCargando] = useState(false)
+  const [sacudir, setSacudir] = useState(0)
+
+  const enviar = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!email.trim() || !clave) {
+      setError('Completá tu email y tu contraseña.')
+      setSacudir((n) => n + 1)
+      return
+    }
+    setCargando(true)
+    setError(null)
+    const [r] = await Promise.all([ingresar(email, clave), new Promise((ok) => setTimeout(ok, 500))])
+    setCargando(false)
+    if ('error' in r) {
+      setError(r.error)
+      setSacudir((n) => n + 1)
+      return
+    }
+    onEntrar(r, recordar)
+  }
+
   return (
     <div className="grid min-h-[100dvh] bg-hueso lg:grid-cols-[minmax(0,1fr)_minmax(0,560px)]">
       <div className="hidden p-6 lg:block">
@@ -77,7 +102,7 @@ function Ingreso({ onEntrar }: { onEntrar: (s: Sesion) => void }) {
         </div>
       </div>
 
-      <div className="mx-auto flex w-full max-w-[560px] flex-col justify-center px-6 py-12 sm:px-10">
+      <div className="mx-auto flex w-full max-w-[480px] flex-col justify-center px-6 py-12 sm:px-10">
         <div className="flex items-center gap-3">
           <Isotipo className="h-10 w-10 text-verde" />
           <div className="leading-tight">
@@ -86,36 +111,87 @@ function Ingreso({ onEntrar }: { onEntrar: (s: Sesion) => void }) {
           </div>
         </div>
         <h1 className="mt-10 font-serif text-[44px] leading-[1.02]">Ingresar</h1>
-        <p className="mt-2 text-gris">Elegí con qué perfil entrar. Cada rol ve solo lo que necesita.</p>
+        <p className="mt-2 text-gris">Entrá con tu cuenta. Vas a ver lo que corresponde a tu rol.</p>
 
-        <ul className="mt-8 grid gap-2.5">
-          {perfiles.map((p, i) => (
-            <motion.li key={p.profId ?? 'duena'} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05, duration: 0.4, ease: EASE }}>
+        <motion.form
+          key={sacudir}
+          animate={sacudir ? { x: [0, -8, 8, -5, 5, 0] } : undefined}
+          transition={{ duration: 0.4 }}
+          onSubmit={enviar}
+          noValidate
+          className="mt-8 grid gap-5"
+        >
+          <div className="grid gap-2">
+            <label htmlFor="l-email" className="text-[14px] font-medium">Email</label>
+            <input
+              id="l-email"
+              type="email"
+              autoComplete="username"
+              inputMode="email"
+              className="campo"
+              placeholder="tu@email.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              aria-invalid={!!error}
+              autoFocus
+            />
+          </div>
+          <div className="grid gap-2">
+            <label htmlFor="l-clave" className="text-[14px] font-medium">Contraseña</label>
+            <div className="relative">
+              <input
+                id="l-clave"
+                type={ver ? 'text' : 'password'}
+                autoComplete="current-password"
+                className="campo pr-12"
+                value={clave}
+                onChange={(e) => setClave(e.target.value)}
+                aria-invalid={!!error}
+                aria-describedby={error ? 'l-error' : undefined}
+              />
               <button
-                onClick={() => onEntrar({ rol: p.rol, nombre: p.nombre, profId: p.profId })}
-                className={`group flex w-full items-center gap-4 rounded-xl border p-4 text-left transition active:scale-[0.99] ${
-                  p.rol === 'duena' ? 'border-verde bg-verde text-papel' : 'border-linea bg-papel hover:border-beige'
-                }`}
+                type="button"
+                onClick={() => setVer((v) => !v)}
+                className="absolute inset-y-0 right-1 grid w-11 place-items-center text-gris hover:text-tinta"
+                aria-label={ver ? 'Ocultar contraseña' : 'Mostrar contraseña'}
               >
-                {p.foto ? (
-                  <img src={p.foto} alt="" className="arco h-12 w-10 object-cover" />
-                ) : (
-                  <span className="arco grid h-12 w-10 place-items-center bg-[#cbb27f] text-verde">
-                    <Crown size={18} weight="bold" />
-                  </span>
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium">{p.nombre}</span>
-                  <span className={`block truncate text-[13px] ${p.rol === 'duena' ? 'text-papel/70' : 'text-gris'}`}>{p.detalle}</span>
-                </span>
-                <ArrowRight size={18} weight="bold" className="transition-transform group-hover:translate-x-0.5" />
+                {ver ? <EyeSlash size={18} weight="bold" /> : <Eye size={18} weight="bold" />}
               </button>
-            </motion.li>
-          ))}
-        </ul>
-        <p className="mt-8 text-[13px] text-gris">
-          Versión de prueba. En la versión final cada persona entra con su email y contraseña, y el rol se asigna desde Equipo.
-        </p>
+            </div>
+          </div>
+
+          <AnimatePresence>
+            {error && (
+              <motion.p
+                id="l-error"
+                role="alert"
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="overflow-hidden rounded-md bg-rojo-bg px-4 py-3 text-[14px] text-rojo"
+              >
+                {error}
+              </motion.p>
+            )}
+          </AnimatePresence>
+
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-[15px]">
+            <input type="checkbox" checked={recordar} onChange={(e) => setRecordar(e.target.checked)} className="h-5 w-5 accent-[#34432f]" />
+            Mantener la sesión iniciada en este dispositivo
+          </label>
+
+          <button type="submit" className="btn-primario min-h-[52px]" disabled={cargando}>
+            {cargando ? 'Ingresando…' : 'Ingresar'}
+          </button>
+          <p className="text-center text-[13px] text-gris">¿Olvidaste tu contraseña? Pedile a la administración que te asigne una nueva desde Equipo.</p>
+        </motion.form>
+
+        <div className="mt-10 rounded-xl border border-dashed border-linea p-4 text-[13px] text-gris">
+          <p className="font-medium text-tinta">Cuentas de prueba</p>
+          <p className="mt-1">Administración: admin@kuyen.com</p>
+          <p>Profesional: lucia@kuyen.com (también sofia, valentina, camila)</p>
+          <p>Contraseña de todas: kuyen2026</p>
+        </div>
       </div>
     </div>
   )
