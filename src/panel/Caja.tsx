@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   Bank, CaretLeft, CaretRight, Check, ClockCounterClockwise, Copy, DownloadSimple, LockSimple, LockSimpleOpen, Money, Plus, Prohibit, Receipt, X,
@@ -46,15 +46,16 @@ function CajaDia({ quien, fecha, setFecha, onHistorial }: { quien: string; fecha
   const [cobrando, setCobrando] = useState<Turno | null>(null)
   const [confirmarCierre, setConfirmarCierre] = useState(false)
   const [exito, setExito] = useState(false)
+  const [contado, setContado] = useState<number | undefined>(undefined)
+  useEffect(() => setContado(undefined), [fecha])
   const r = resumenCaja(fecha, turnos, personal)
   const cierre = cierres[fecha]
   const cerrado = !!cierre
   const nombreDe = (id?: string) => personal.find((p) => p.id === id)?.nombre ?? 'Sin asignar'
   const ordenados = [...r.delDia].sort((a, b) => a.hora.localeCompare(b.hora))
-  const maxMedio = Math.max(1, ...r.porMedio.values())
 
   const cerrar = () => {
-    cerrarDia(fecha, quien)
+    cerrarDia(fecha, quien, contado)
     setConfirmarCierre(false)
     setExito(true)
     try { navigator.vibrate?.([30, 60, 30]) } catch { /* sin vibración */ }
@@ -177,27 +178,7 @@ function CajaDia({ quien, fecha, setFecha, onHistorial }: { quien: string; fecha
         </section>
 
         <div className="grid h-fit gap-5">
-          <section className="rounded-xl border border-linea bg-papel">
-            <p className="border-b border-linea px-4 py-3 font-medium">Por medio de pago</p>
-            <ul className="grid gap-3 p-4">
-              {mediosPago
-                .filter((m) => m.id !== 'otro' || r.porMedio.get('otro'))
-                .map((m) => {
-                  const v = r.porMedio.get(m.id) ?? 0
-                  return (
-                    <li key={m.id}>
-                      <div className="flex justify-between text-[14px]">
-                        <span>{m.nombre}</span>
-                        <span className="tabular-nums">{precio(v)}</span>
-                      </div>
-                      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-hueso">
-                        <motion.div className={`h-full rounded-full ${m.id === 'transferencia' ? 'bg-madera' : 'bg-verde'}`} initial={{ width: 0 }} animate={{ width: `${(v / maxMedio) * 100}%` }} transition={{ duration: 0.6, ease: EASE }} />
-                      </div>
-                    </li>
-                  )
-                })}
-            </ul>
-          </section>
+          <Arqueo key={fecha} r={r} cerrado={cerrado} contado={cerrado ? cierre.contado : contado} onContado={setContado} />
 
           <Liquidacion r={r} />
 
@@ -251,9 +232,118 @@ function CajaDia({ quien, fecha, setFecha, onHistorial }: { quien: string; fecha
       </AnimatePresence>
 
       <AnimatePresence>
-        {exito && <CierreExitoso fecha={fecha} r={r} onListo={() => setExito(false)} onHistorial={() => { setExito(false); onHistorial() }} />}
+        {exito && <CierreExitoso fecha={fecha} r={r} contadoCierre={cierre?.contado} onListo={() => setExito(false)} onHistorial={() => { setExito(false); onHistorial() }} />}
       </AnimatePresence>
     </div>
+  )
+}
+
+/* Cómo se cobró y arqueo: lo que importa al cerrar es cuánto efectivo tiene que haber en la caja,
+   cuánto entró por transferencia (para chequear en la cuenta) y si lo contado coincide. */
+function Arqueo({ r, cerrado, contado, onContado }: { r: Resumen; cerrado: boolean; contado?: number; onContado: (n: number | undefined) => void }) {
+  const total = r.total + r.propinas
+  const filas = mediosPago
+    .map((m) => {
+      const cobros = r.cobrados.filter((t) => t.cobro!.medio === m.id)
+      return { ...m, monto: r.porMedio.get(m.id) ?? 0, cobros: cobros.length, propinas: cobros.reduce((a, t) => a + t.cobro!.propina, 0) }
+    })
+    .filter((f) => f.id !== 'otro' || f.cobros)
+  const color = (id: MedioPago) => (id === 'efectivo' ? 'bg-verde' : id === 'transferencia' ? 'bg-madera' : 'bg-dorado')
+  const efectivo = filas.find((f) => f.id === 'efectivo')
+  const esperado = efectivo?.monto ?? 0
+  const diferencia = contado === undefined ? null : contado - esperado
+  const [txt, setTxt] = useState(contado !== undefined ? String(contado) : '')
+
+  return (
+    <section className="overflow-hidden rounded-xl border border-linea bg-papel">
+      <div className="flex items-center justify-between border-b border-linea px-4 py-3">
+        <p className="font-medium">Cómo se cobró</p>
+        <p className="text-[13px] text-gris">{r.cobrados.length} cobros</p>
+      </div>
+
+      {/* una sola barra: qué parte del total entró por cada medio */}
+      <div className="px-4 pt-4">
+        <div className="flex h-3 overflow-hidden rounded-full bg-hueso">
+          {filas.map((f) => (
+            <motion.div key={f.id} className={`h-full ${color(f.id)}`} initial={{ width: 0 }} animate={{ width: total ? `${(f.monto / total) * 100}%` : 0 }} transition={{ duration: 0.7, ease: EASE }} />
+          ))}
+        </div>
+      </div>
+      <ul className="divide-y divide-linea px-4">
+        {filas.map((f) => (
+          <li key={f.id} className="flex items-center justify-between gap-3 py-3">
+            <span className="flex items-center gap-2.5">
+              <span className={`h-2.5 w-2.5 rounded-full ${color(f.id)}`} />
+              <span>
+                <span className="block text-[14px]">{f.nombre}</span>
+                <span className="block text-[12px] text-gris">
+                  {f.cobros} {f.cobros === 1 ? 'cobro' : 'cobros'}{f.propinas ? ` · incl. ${precio(f.propinas)} propinas` : ''}
+                </span>
+              </span>
+            </span>
+            <span className="text-right tabular-nums">
+              <span className="block font-medium">{precio(f.monto)}</span>
+              <span className="block text-[12px] text-gris">{total ? Math.round((f.monto / total) * 100) : 0}%</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      {/* arqueo de efectivo */}
+      <div className="border-t border-linea bg-hueso/60 p-4">
+        <div className="flex items-baseline justify-between">
+          <span className="text-[14px]">Tiene que haber en la caja</span>
+          <span className="font-serif text-[24px] tabular-nums">{precio(esperado)}</span>
+        </div>
+        <p className="text-[12px] text-gris">Efectivo cobrado hoy, con propinas. Sin contar el cambio inicial.</p>
+        {cerrado ? (
+          contado !== undefined && (
+            <p className="mt-3 text-[14px]">
+              Se contaron {precio(contado)}. <ResultadoArqueo diferencia={diferencia!} />
+            </p>
+          )
+        ) : (
+          <div className="mt-3 grid gap-2">
+            <label htmlFor="arqueo" className="text-[13px] font-medium">¿Cuánto contaste?</label>
+            <div className="flex items-center gap-2">
+              <input
+                id="arqueo"
+                className="campo h-11 flex-1 tabular-nums"
+                inputMode="numeric"
+                placeholder="$"
+                value={txt}
+                onChange={(e) => {
+                  setTxt(e.target.value)
+                  const d = e.target.value.replace(/\D/g, '')
+                  onContado(d ? Number(d) : undefined)
+                }}
+              />
+              {txt && (
+                <button type="button" onClick={() => { setTxt(''); onContado(undefined) }} className="grid h-11 w-11 place-items-center rounded-md text-gris hover:text-tinta" aria-label="Borrar conteo">
+                  <X size={16} weight="bold" />
+                </button>
+              )}
+            </div>
+            <AnimatePresence initial={false}>
+              {diferencia !== null && (
+                <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="text-[14px]">
+                  <ResultadoArqueo diferencia={diferencia} />
+                </motion.p>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function ResultadoArqueo({ diferencia }: { diferencia: number }) {
+  if (diferencia === 0) return <span className="inline-flex items-center gap-1 rounded-full bg-salvia px-2 py-0.5 text-salvia-tx"><Check size={13} weight="bold" /> Cierra justo</span>
+  return diferencia > 0 ? (
+    <span className="rounded-full bg-dorado/20 px-2 py-0.5 text-madera">Sobran {precio(diferencia)}</span>
+  ) : (
+    <span className="rounded-full bg-rojo-bg px-2 py-0.5 text-rojo">Faltan {precio(-diferencia)}</span>
   )
 }
 
@@ -456,7 +546,7 @@ function FormCobro({
 }
 
 /* ======================= CIERRE EXITOSO ======================= */
-function CierreExitoso({ fecha, r, onListo, onHistorial }: { fecha: string; r: Resumen; onListo: () => void; onHistorial: () => void }) {
+function CierreExitoso({ fecha, r, contadoCierre, onListo, onHistorial }: { fecha: string; r: Resumen; contadoCierre?: number; onListo: () => void; onHistorial: () => void }) {
   return (
     <motion.div
       role="dialog"
@@ -482,6 +572,18 @@ function CierreExitoso({ fecha, r, onListo, onHistorial }: { fecha: string; r: R
             {mediosPago.filter((m) => r.porMedio.get(m.id)).map((m) => (
               <li key={m.id} className="flex justify-between px-4 py-2.5"><span className="text-papel/75">{m.nombre}</span><span className="tabular-nums">{precio(r.porMedio.get(m.id)!)}</span></li>
             ))}
+            {contadoCierre !== undefined && (
+              <li className="flex justify-between px-4 py-2.5">
+                <span className="text-papel/75">Arqueo de efectivo</span>
+                <span className="tabular-nums">
+                  {contadoCierre - (r.porMedio.get('efectivo') ?? 0) === 0
+                    ? 'Cierra justo'
+                    : contadoCierre - (r.porMedio.get('efectivo') ?? 0) > 0
+                      ? `Sobran ${precio(contadoCierre - (r.porMedio.get('efectivo') ?? 0))}`
+                      : `Faltan ${precio((r.porMedio.get('efectivo') ?? 0) - contadoCierre)}`}
+                </span>
+              </li>
+            )}
             <li className="flex justify-between px-4 py-2.5"><span className="text-papel/75">Comisiones y propinas</span><span className="tabular-nums">{precio(r.comisiones + r.propinas)}</span></li>
             <li className="flex justify-between px-4 py-2.5 font-medium"><span>Neto del estudio</span><span className="tabular-nums">{precio(r.neto)}</span></li>
           </ul>

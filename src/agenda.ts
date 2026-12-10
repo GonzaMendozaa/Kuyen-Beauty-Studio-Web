@@ -49,6 +49,8 @@ export const totalCobro = (c: Cobro) => c.monto + c.extras.reduce((a, x) => a + 
 export interface Cierre {
   ts: number
   por: string
+  /** efectivo contado en el arqueo al cerrar (si se contó) */
+  contado?: number
 }
 
 const K_TURNOS = 'kuyen.turnos.v1'
@@ -194,8 +196,8 @@ export function useAgenda() {
     const existe = estado.servicios.some((x) => x.id === sv.id)
     set({ servicios: existe ? estado.servicios.map((x) => (x.id === sv.id ? sv : x)) : [...estado.servicios, sv] })
   }, [])
-  const cerrarDia = useCallback((fecha: string, por: string) => {
-    set({ cierres: { ...estado.cierres, [fecha]: { ts: Date.now(), por } } })
+  const cerrarDia = useCallback((fecha: string, por: string, contado?: number) => {
+    set({ cierres: { ...estado.cierres, [fecha]: { ts: Date.now(), por, ...(contado !== undefined ? { contado } : {}) } } })
   }, [])
   const reabrirDia = useCallback((fecha: string) => {
     const c = { ...estado.cierres }
