@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { CalendarBlank, Clock } from '@phosphor-icons/react'
-import { duracionTxt, servicios } from '../data'
+import { duracionTxt, profesionales, servicios } from '../data'
 import { aMin, fechaLarga, isoLocal, useTurnos, type Turno } from '../agenda'
 import { Ramita } from '../components/Marca'
 
@@ -92,6 +92,7 @@ function TarjetaTurno({ t, onCancelar }: { t: Turno; onCancelar: () => void }) {
       </div>
       <div>
         <p className="font-serif text-[24px] leading-tight">{s?.nombre}</p>
+        {t.profesionalId && <p className="text-[14px] text-madera">Con {profesionales.find((p) => p.id === t.profesionalId)?.nombre}</p>}
         <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[14px] text-gris">
           <span className="inline-flex items-center gap-1.5">
             <CalendarBlank size={15} weight="bold" /> {fechaLarga(t.fecha)}

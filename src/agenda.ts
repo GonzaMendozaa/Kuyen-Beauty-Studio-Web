@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { DIAS_RESERVABLES, PASO_MINUTOS, horarios, servicios, type Servicio } from './data'
+import { DIAS_RESERVABLES, PASO_MINUTOS, horarios, profesionales, servicios, type Servicio } from './data'
 
 export interface Turno {
   id: string
   servicioId: string
+  profesionalId?: string
   fecha: string // YYYY-MM-DD (local)
   hora: string // HH:MM
   nombre: string
@@ -94,17 +95,17 @@ function hash(s: string) {
   return h >>> 0
 }
 
-function ocupadosSimulados(fecha: string): Array<[number, number]> {
+function ocupadosSimulados(fecha: string, profId: string): Array<[number, number]> {
   const dia = desdeIso(fecha).getDay()
   const h = horarios[dia]
   if (!h) return []
   const abre = aMin(h.abre)
   const cierra = aMin(h.cierra)
   const res: Array<[number, number]> = []
-  let seed = hash(fecha)
+  let seed = hash(fecha + profId)
   const cant = 2 + (seed % 4)
   for (let i = 0; i < cant; i++) {
-    seed = hash(fecha + i)
+    seed = hash(fecha + profId + i)
     const slots = (cierra - abre) / PASO_MINUTOS
     const ini = abre + (seed % slots) * PASO_MINUTOS
     const dur = [30, 60, 60, 90][seed % 4]
@@ -113,16 +114,19 @@ function ocupadosSimulados(fecha: string): Array<[number, number]> {
   return res
 }
 
-export function horariosLibres(fecha: string, servicio: Servicio, turnos: Turno[], ahora = new Date()): string[] {
+/** Profesionales que hacen este servicio. */
+export const profesionalesDe = (s: Servicio) => profesionales.filter((p) => p.categorias.includes(s.categoria))
+
+function libresDe(fecha: string, servicio: Servicio, turnos: Turno[], profId: string, ahora: Date): string[] {
   const dia = desdeIso(fecha).getDay()
   const h = horarios[dia]
   if (!h) return []
   const abre = aMin(h.abre)
   const cierra = aMin(h.cierra)
   const ocupados = [
-    ...ocupadosSimulados(fecha),
+    ...ocupadosSimulados(fecha, profId),
     ...turnos
-      .filter((t) => t.fecha === fecha && t.estado === 'confirmado')
+      .filter((t) => t.fecha === fecha && t.estado === 'confirmado' && (t.profesionalId ?? profId) === profId)
       .map((t): [number, number] => {
         const s = servicios.find((x) => x.id === t.servicioId)
         const ini = aMin(t.hora)
@@ -139,6 +143,19 @@ export function horariosLibres(fecha: string, servicio: Servicio, turnos: Turno[
     libres.push(aHora(m))
   }
   return libres
+}
+
+/** Horarios libres para una profesional, o para cualquiera que haga el servicio si profId es null. */
+export function horariosLibres(fecha: string, servicio: Servicio, turnos: Turno[], profId: string | null = null, ahora = new Date()): string[] {
+  const ids = profId ? [profId] : profesionalesDe(servicio).map((p) => p.id)
+  const set = new Set<string>()
+  ids.forEach((id) => libresDe(fecha, servicio, turnos, id, ahora).forEach((h) => set.add(h)))
+  return [...set].sort()
+}
+
+/** Para "primera disponible": qué profesional atiende en ese horario. */
+export function asignarProfesional(fecha: string, hora: string, servicio: Servicio, turnos: Turno[]) {
+  return profesionalesDe(servicio).find((p) => libresDe(fecha, servicio, turnos, p.id, new Date()).includes(hora)) ?? null
 }
 
 export function diasReservables(hoy = new Date()) {

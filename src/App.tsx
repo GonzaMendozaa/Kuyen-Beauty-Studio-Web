@@ -42,7 +42,7 @@ export default function App() {
 
   return (
     <div className="grano flex min-h-[100dvh] flex-col">
-      <Nav ruta={ruta} />
+      {ruta !== 'reservar' && <Nav ruta={ruta} />}
       <main className="flex-1">
         <AnimatePresence mode="wait">
           <motion.div
@@ -60,7 +60,7 @@ export default function App() {
           </motion.div>
         </AnimatePresence>
       </main>
-      <Pie />
+      {ruta !== 'reservar' && <Pie />}
     </div>
   )
 }

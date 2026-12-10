@@ -131,3 +131,8 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Cormorant usa números antiguos por defecto: forzamos números alineados para horarios y precios */
+.font-serif {
+  font-variant-numeric: lining-nums tabular-nums;
+}

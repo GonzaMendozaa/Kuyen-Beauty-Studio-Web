@@ -85,6 +85,22 @@ export const horarios: Record<number, { abre: string; cierra: string } | null> =
   6: { abre: '10:00', cierra: '15:00' },
 }
 
+export interface Profesional {
+  id: string
+  nombre: string
+  rol: string
+  categorias: CategoriaId[]
+  foto: string
+}
+
+// Equipo de ejemplo: reemplazar por las profesionales reales del estudio.
+export const profesionales: Profesional[] = [
+  { id: 'sofia', nombre: 'Sofía', rol: 'Manicura y nail art', categorias: ['unas'], foto: unas },
+  { id: 'valentina', nombre: 'Valentina', rol: 'Cosmetóloga', categorias: ['faciales', 'depilacion'], foto: facial },
+  { id: 'camila', nombre: 'Camila', rol: 'Cejas, pestañas y depilación', categorias: ['cejas', 'depilacion'], foto: cejas },
+  { id: 'lucia', nombre: 'Lucía', rol: 'Uñas y pedicura spa', categorias: ['unas'], foto: pedicura },
+]
+
 export const DIAS_RESERVABLES = 45
 export const PASO_MINUTOS = 30
 

@@ -1,569 +1,813 @@
-import { useEffect, useMemo, useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, CaretLeft, CaretRight, Check, Clock, WhatsappLogo } from '@phosphor-icons/react'
-import { categorias, duracionTxt, ESTUDIO, horarios, precio, servicios, type Servicio } from '../data'
-import { diasReservables, fechaLarga, horariosLibres, isoLocal, useTurnos, type Turno } from '../agenda'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence, motion, type PanInfo } from 'motion/react'
+import { ArrowLeft, ArrowRight, Check, Clock, WhatsappLogo, X } from '@phosphor-icons/react'
+import { categorias, duracionTxt, ESTUDIO, horarios, img, precio, profesionales, servicios, type CategoriaId, type Profesional, type Servicio } from '../data'
+import {
+  asignarProfesional, desdeIso, diasReservables, fechaLarga, horariosLibres, isoLocal, profesionalesDe, useTurnos, type Turno,
+} from '../agenda'
 import { Isotipo } from '../components/Marca'
 
-type Paso = 0 | 1 | 2 | 3
-const PASOS = ['Servicio', 'Fecha y hora', 'Tus datos']
+/* Reserva tipo app: una decisión por pantalla, transiciones a pantalla completa,
+   contexto de lo elegido siempre visible y botón fijo abajo con el total. */
+
+type Paso = 'servicio' | 'profesional' | 'cuando' | 'revisar'
+const ORDEN: Paso[] = ['servicio', 'profesional', 'cuando', 'revisar']
+const CUALQUIERA = 'cualquiera'
+const EASE = [0.16, 1, 0.3, 1] as const
+
+const tocar = () => {
+  try {
+    navigator.vibrate?.(8)
+  } catch {
+    /* sin vibración */
+  }
+}
 
 export function Reservar({ servicioInicial, onListo }: { servicioInicial: string | null; onListo: () => void }) {
   const { turnos, agregar } = useTurnos()
-  const [paso, setPaso] = useState<Paso>(servicioInicial ? 1 : 0)
+  const [intro, setIntro] = useState(true)
+  const [paso, setPaso] = useState<Paso>(servicioInicial ? 'profesional' : 'servicio')
+  const [dir, setDir] = useState(1)
   const [servicioId, setServicioId] = useState<string | null>(servicioInicial)
+  const [profId, setProfId] = useState<string | null>(null)
   const [fecha, setFecha] = useState<string | null>(null)
   const [hora, setHora] = useState<string | null>(null)
-  const [confirmado, setConfirmado] = useState<Turno | null>(null)
+  const [puente, setPuente] = useState<string | null>(null)
+  const [final, setFinal] = useState<'agendado' | 'listo' | null>(null)
+  const [turno, setTurno] = useState<Turno | null>(null)
 
   useEffect(() => {
     if (servicioInicial) onListo()
   }, [servicioInicial, onListo])
+  useEffect(() => {
+    const t = setTimeout(() => setIntro(false), 1300)
+    return () => clearTimeout(t)
+  }, [])
 
   const servicio = servicios.find((s) => s.id === servicioId) ?? null
+  const prof = profesionales.find((p) => p.id === profId) ?? null
+  const n = ORDEN.indexOf(paso)
 
   const ir = (p: Paso) => {
+    setDir(ORDEN.indexOf(p) >= ORDEN.indexOf(paso) ? 1 : -1)
     setPaso(p)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo({ top: 0 })
+  }
+  const atras = () => {
+    if (n === 0) window.location.hash = 'inicio'
+    else ir(ORDEN[n - 1])
+  }
+
+  const elegirProfesional = (id: string) => {
+    tocar()
+    setProfId(id)
+    setHora(null)
+    const nombre = profesionales.find((p) => p.id === id)?.nombre
+    setPuente(nombre ? `¡Vamos con ${nombre}!` : 'Buscamos el primer lugar libre')
+    setTimeout(() => {
+      ir('cuando')
+      setTimeout(() => setPuente(null), 80)
+    }, 1000)
+  }
+
+  const confirmar = (d: { nombre: string; telefono: string; notas: string }) => {
+    if (!servicio || !fecha || !hora) return false
+    let pid = profId === CUALQUIERA ? null : profId
+    if (!pid) pid = asignarProfesional(fecha, hora, servicio, turnos)?.id ?? null
+    if (!pid || !horariosLibres(fecha, servicio, turnos, pid).includes(hora)) return false
+    const t = agregar({ servicioId: servicio.id, profesionalId: pid, fecha, hora, nombre: d.nombre, telefono: d.telefono, email: '', notas: d.notas })
+    setTurno(t)
+    setFinal('agendado')
+    tocar()
+    setTimeout(() => setFinal('listo'), 1500)
+    return true
   }
 
   const nuevo = () => {
     setServicioId(null)
+    setProfId(null)
     setFecha(null)
     setHora(null)
-    setConfirmado(null)
-    ir(0)
+    setTurno(null)
+    setFinal(null)
+    ir('servicio')
   }
 
-  return (
-    <section className="mx-auto max-w-[1240px] px-5 pb-24 pt-8 md:px-8 md:pt-12">
-      {paso < 3 && <Pasos paso={paso} onIr={(p) => p < paso && ir(p)} />}
+  // panel de escritorio: una sola foto amplia del local que se desplaza con cada paso
+  const encuadre = ['12% 50%', '45% 50%', '88% 50%', '62% 50%'][n]
 
-      <div className={`mt-8 grid gap-10 ${paso < 3 ? 'lg:grid-cols-[minmax(0,1fr)_340px]' : ''}`}>
-        <div>
-          <AnimatePresence mode="wait">
+  return (
+    <div className="min-h-[100dvh] bg-hueso lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,560px)] xl:grid-cols-[minmax(0,1fr)_600px]">
+      {/* Panel de imagen (solo escritorio) */}
+      <div className="sticky top-0 hidden h-[100dvh] p-6 lg:block">
+        <div className="arco relative h-full overflow-hidden bg-verde">
+          <motion.img
+            src={img.interior}
+            alt=""
+            initial={{ scale: 1.08, objectPosition: encuadre }}
+            animate={{ scale: 1, objectPosition: encuadre }}
+            transition={{ duration: 1.4, ease: EASE }}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-verde/90 to-transparent p-10 pt-40 text-papel">
+            <p className="max-w-[16ch] font-serif text-[44px] italic leading-[1.05]">Cuidarte también es tu momento.</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Flujo */}
+      <div className="relative mx-auto flex min-h-[100dvh] w-full max-w-[600px] flex-col">
+        <Cabecera paso={n} onAtras={atras} />
+        {paso !== 'servicio' && servicio && (
+          <Contexto servicio={servicio} prof={prof} fecha={paso === 'revisar' ? fecha : null} onCambiar={() => ir('servicio')} />
+        )}
+        <div className="relative flex flex-1 flex-col overflow-x-clip">
+          <AnimatePresence mode="wait" custom={dir} initial={false}>
             <motion.div
               key={paso}
-              initial={{ opacity: 0, x: 16 }}
+              initial={{ opacity: 0, x: dir * 40 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -16 }}
-              transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+              exit={{ opacity: 0, x: dir * -40 }}
+              transition={{ duration: 0.38, ease: EASE }}
+              className="flex flex-1 flex-col"
             >
-              {paso === 0 && (
+              {paso === 'servicio' && (
                 <PasoServicio
                   elegido={servicioId}
                   onElegir={(id) => {
-                    if (id !== servicioId) setHora(null)
+                    tocar()
+                    if (id !== servicioId) {
+                      setProfId(null)
+                      setHora(null)
+                    }
                     setServicioId(id)
                   }}
-                  onSeguir={() => ir(1)}
+                  onSeguir={() => ir('profesional')}
                 />
               )}
-              {paso === 1 && servicio && (
-                <PasoFecha
+              {paso === 'profesional' && servicio && <PasoProfesional servicio={servicio} inicial={profId} onElegir={elegirProfesional} />}
+              {paso === 'cuando' && servicio && (
+                <PasoCuando
                   servicio={servicio}
+                  profId={profId === CUALQUIERA ? null : profId}
                   turnos={turnos}
                   fecha={fecha}
                   hora={hora}
                   onFecha={(f) => {
+                    tocar()
                     setFecha(f)
                     setHora(null)
                   }}
-                  onHora={setHora}
-                  onVolver={() => ir(0)}
-                  onSeguir={() => ir(2)}
+                  onHora={(h) => {
+                    tocar()
+                    setHora(h)
+                  }}
+                  onSeguir={() => ir('revisar')}
                 />
               )}
-              {paso === 2 && servicio && fecha && hora && (
-                <PasoDatos
-                  onVolver={() => ir(1)}
-                  onConfirmar={(d) => {
-                    // revalida por si el horario se ocupó mientras completaba los datos
-                    if (!horariosLibres(fecha, servicio, turnos).includes(hora)) {
-                      setHora(null)
-                      ir(1)
-                      return false
-                    }
-                    setConfirmado(agregar({ servicioId: servicio.id, fecha, hora, ...d }))
-                    ir(3)
-                    return true
+              {paso === 'revisar' && servicio && fecha && hora && (
+                <PasoRevisar
+                  servicio={servicio}
+                  hora={hora}
+                  onConfirmar={confirmar}
+                  onOcupado={() => {
+                    setHora(null)
+                    ir('cuando')
                   }}
                 />
               )}
-              {paso === 3 && confirmado && <Confirmacion turno={confirmado} onOtro={nuevo} />}
             </motion.div>
           </AnimatePresence>
         </div>
-
-        {paso < 3 && <Resumen servicio={servicio} fecha={fecha} hora={hora} />}
       </div>
-    </section>
+
+      {/* Capas a pantalla completa */}
+      <AnimatePresence>
+        {intro && <Intro key="intro" />}
+        {puente && <Puente key="puente" texto={puente} />}
+        {final === 'agendado' && <Agendado key="agendado" />}
+        {final === 'listo' && turno && <Listo key="listo" turno={turno} onOtro={nuevo} />}
+      </AnimatePresence>
+    </div>
   )
 }
 
-/* ---------- indicador de pasos ---------- */
-function Pasos({ paso, onIr }: { paso: Paso; onIr: (p: Paso) => void }) {
+/* ---------------- piezas comunes ---------------- */
+function Cabecera({ paso, onAtras }: { paso: number; onAtras: () => void }) {
   return (
-    <ol className="flex flex-wrap items-center gap-x-3 gap-y-2" aria-label="Pasos de la reserva">
-      {PASOS.map((p, i) => {
-        const hecho = i < paso
-        const actual = i === paso
-        return (
-          <li key={p} className="flex items-center gap-3">
-            <button
-              onClick={() => onIr(i as Paso)}
-              disabled={!hecho}
-              className="flex items-center gap-2 text-[14px] disabled:cursor-default"
-              aria-current={actual ? 'step' : undefined}
-            >
-              <span
-                className={`grid h-7 w-7 place-items-center rounded-full text-[13px] transition-colors ${
-                  hecho ? 'bg-verde text-papel' : actual ? 'bg-tinta text-papel' : 'border border-linea text-gris'
-                }`}
-              >
-                {hecho ? <Check size={13} weight="bold" /> : i + 1}
-              </span>
-              <span className={actual ? 'font-medium text-tinta' : 'hidden text-gris sm:inline'}>{p}</span>
-            </button>
-            {i < PASOS.length - 1 && <span className="h-px w-6 bg-linea md:w-10" aria-hidden="true" />}
-          </li>
-        )
-      })}
-    </ol>
-  )
-}
-
-/* ---------- paso 1: servicio ---------- */
-function PasoServicio({ elegido, onElegir, onSeguir }: { elegido: string | null; onElegir: (id: string) => void; onSeguir: () => void }) {
-  return (
-    <div>
-      <h1 className="font-serif text-[40px] leading-[1.05] tracking-[-0.01em] md:text-[52px]">Elegí tu servicio</h1>
-      <p className="mt-2 text-gris">La duración de cada servicio define qué horarios ves en el próximo paso.</p>
-      <div className="mt-8 space-y-10">
-        {categorias.map((c) => (
-          <fieldset key={c.id}>
-            <legend className="eyebrow mb-3">{c.nombre}</legend>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {servicios
-                .filter((s) => s.categoria === c.id)
-                .map((s) => {
-                  const on = elegido === s.id
-                  return (
-                    <button
-                      key={s.id}
-                      onClick={() => onElegir(s.id)}
-                      onDoubleClick={() => {
-                        onElegir(s.id)
-                        onSeguir()
-                      }}
-                      aria-pressed={on}
-                      className={`relative rounded-xl border p-5 text-left transition duration-200 active:scale-[0.99] ${
-                        on ? 'border-verde bg-salvia/60' : 'border-linea bg-papel hover:border-beige hover:shadow-[0_2px_10px_rgba(35,41,31,0.05)]'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-4">
-                        <span className="font-medium leading-snug">{s.nombre}</span>
-                        <span className="whitespace-nowrap font-serif text-[20px] leading-none">
-                          {s.desde && <span className="mr-1 font-sans text-[12px] text-gris">desde</span>}
-                          {precio(s.precio)}
-                        </span>
-                      </div>
-                      <p className="mt-1.5 text-[14px] text-gris">{s.detalle}</p>
-                      <div className="mt-3 flex items-center justify-between">
-                        <span className="inline-flex items-center gap-1 text-[13px] text-gris">
-                          <Clock size={14} weight="bold" /> {duracionTxt(s.duracion)}
-                        </span>
-                        {on && (
-                          <motion.span
-                            layoutId="elegido"
-                            className="inline-flex items-center gap-1 rounded-full bg-verde px-2.5 py-0.5 text-[12px] text-papel"
-                          >
-                            <Check size={12} weight="bold" /> Elegido
-                          </motion.span>
-                        )}
-                      </div>
-                    </button>
-                  )
-                })}
-            </div>
-          </fieldset>
-        ))}
-      </div>
-      <div className="sticky bottom-4 mt-10 sm:static">
-        <button className="btn-oscuro w-full sm:w-auto sm:min-w-[280px]" disabled={!elegido} onClick={onSeguir}>
-          {elegido ? 'Continuar' : 'Elegí un servicio para continuar'}
+    <div className="sticky top-0 z-20 bg-hueso/90 px-5 pb-3 pt-4 backdrop-blur-md sm:px-8">
+      <div className="flex items-center justify-between">
+        <button onClick={onAtras} className="grid h-11 w-11 place-items-center rounded-full border border-linea bg-papel" aria-label={paso === 0 ? 'Volver al inicio' : 'Paso anterior'}>
+          <ArrowLeft size={18} weight="bold" />
         </button>
+        <a href="#inicio" className="flex items-center gap-2" aria-label="Küyen, inicio">
+          <Isotipo className="h-7 w-7 text-verde" />
+          <span className="font-serif text-[18px] tracking-[0.18em]">KÜYEN</span>
+        </a>
+        <a href="#inicio" className="grid h-11 w-11 place-items-center rounded-full text-gris hover:text-tinta" aria-label="Cerrar reserva">
+          <X size={20} weight="bold" />
+        </a>
+      </div>
+      <div className="mt-4 flex items-center gap-3">
+        <span className="whitespace-nowrap text-[12px] font-medium tracking-[0.12em] text-madera">PASO {paso + 1}/4</span>
+        <div className="grid flex-1 grid-cols-4 gap-1.5" aria-hidden="true">
+          {ORDEN.map((_, i) => (
+            <span key={i} className="h-[3px] overflow-hidden rounded-full bg-linea">
+              <motion.span
+                className="block h-full rounded-full bg-verde"
+                initial={false}
+                animate={{ width: i <= paso ? '100%' : '0%' }}
+                transition={{ duration: 0.5, ease: EASE }}
+              />
+            </span>
+          ))}
+        </div>
       </div>
     </div>
   )
 }
 
-/* ---------- paso 2: fecha y hora ---------- */
-const DIAS_CORTOS = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
+function Contexto({ servicio, prof, fecha, onCambiar }: { servicio: Servicio; prof: Profesional | null; fecha: string | null; onCambiar: () => void }) {
+  const cat = categorias.find((c) => c.id === servicio.categoria)!
+  return (
+    <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="px-5 sm:px-8">
+      <div className="flex items-center gap-3 rounded-xl border-l-2 border-dorado bg-papel p-3 pr-4">
+        <img src={prof?.foto ?? cat.foto} alt="" className="arco h-12 w-10 object-cover" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[12px] text-gris">
+            {servicio.nombre} · {duracionTxt(servicio.duracion)}
+            {fecha ? ` · ${fechaLarga(fecha)}` : ''}
+          </p>
+          <p className="truncate font-serif text-[20px] leading-tight">{prof ? `Con ${prof.nombre}` : cat.nombre}</p>
+        </div>
+        <button onClick={onCambiar} className="min-h-[44px] px-1 text-[13px] text-madera underline-offset-4 hover:underline">
+          Cambiar
+        </button>
+      </div>
+    </motion.div>
+  )
+}
 
-function PasoFecha({
-  servicio, turnos, fecha, hora, onFecha, onHora, onVolver, onSeguir,
+function Titulo({ children, sub }: { children: React.ReactNode; sub?: string }) {
+  return (
+    <div className="px-5 pt-6 sm:px-8">
+      <motion.h1
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, ease: EASE, delay: 0.05 }}
+        className="font-serif text-[40px] leading-[1.02] tracking-[-0.015em] sm:text-[48px]"
+      >
+        {children}
+      </motion.h1>
+      {sub && <p className="mt-2 text-gris">{sub}</p>}
+    </div>
+  )
+}
+
+function BarraAccion({ children, disabled, onClick, type = 'button', cargando }: { children: React.ReactNode; disabled?: boolean; onClick?: () => void; type?: 'button' | 'submit'; cargando?: boolean }) {
+  return (
+    <div className="sticky bottom-0 z-10 mt-auto bg-gradient-to-t from-hueso via-hueso to-hueso/0 px-5 pb-5 pt-8 sm:px-8">
+      <motion.button
+        type={type}
+        disabled={disabled}
+        onClick={onClick}
+        whileTap={{ scale: 0.98 }}
+        data-cargando={cargando ? 'true' : undefined}
+        className="relative flex min-h-[56px] w-full items-center justify-between overflow-hidden rounded-lg bg-verde px-6 text-[16px] font-medium text-papel transition-colors disabled:bg-beige data-[cargando=true]:disabled:bg-verde"
+      >
+        {cargando && (
+          <motion.span className="absolute inset-y-0 left-0 bg-verde-2" initial={{ width: '0%' }} animate={{ width: '100%' }} transition={{ duration: 0.95, ease: 'easeInOut' }} />
+        )}
+        <span className="relative flex w-full items-center justify-between gap-4">{children}</span>
+      </motion.button>
+    </div>
+  )
+}
+
+/* ---------------- 1. servicio ---------------- */
+function PasoServicio({ elegido, onElegir, onSeguir }: { elegido: string | null; onElegir: (id: string) => void; onSeguir: () => void }) {
+  const [cat, setCat] = useState<CategoriaId>(() => servicios.find((s) => s.id === elegido)?.categoria ?? 'unas')
+  const lista = servicios.filter((s) => s.categoria === cat)
+  const s = servicios.find((x) => x.id === elegido)
+  const fotoCat = categorias.find((c) => c.id === cat)!.foto
+
+  return (
+    <>
+      <Titulo sub="Tocá un servicio para ver el detalle.">Elegí tu servicio</Titulo>
+      <div className="no-scrollbar mt-5 flex gap-2 overflow-x-auto px-5 sm:px-8" role="tablist">
+        {categorias.map((c) => (
+          <button
+            key={c.id}
+            role="tab"
+            aria-selected={cat === c.id}
+            onClick={() => setCat(c.id)}
+            className={`relative min-h-[40px] shrink-0 rounded-full border px-4 text-[14px] transition-colors ${cat === c.id ? 'border-verde text-papel' : 'border-linea bg-papel text-gris'}`}
+          >
+            {cat === c.id && <motion.span layoutId="chip-cat" className="absolute inset-0 rounded-full bg-verde" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}
+            <span className="relative">{c.nombre}</span>
+          </button>
+        ))}
+      </div>
+      <ul className="mt-4 space-y-2.5 px-5 pb-4 sm:px-8">
+        {lista.map((x, i) => {
+          const on = elegido === x.id
+          return (
+            <motion.li key={x.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05, duration: 0.4, ease: EASE }}>
+              <button
+                onClick={() => onElegir(x.id)}
+                aria-pressed={on}
+                className={`w-full overflow-hidden rounded-xl border text-left transition-colors active:scale-[0.99] ${on ? 'border-verde bg-papel' : 'border-linea bg-papel/70 hover:border-beige'}`}
+              >
+                <div className="flex items-center gap-4 p-4">
+                  <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 transition ${on ? 'border-verde bg-verde text-papel' : 'border-beige'}`}>
+                    {on && <Check size={12} weight="bold" />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium leading-snug">{x.nombre}</span>
+                    <span className="mt-0.5 flex items-center gap-1 text-[13px] text-gris">
+                      <Clock size={13} weight="bold" /> {duracionTxt(x.duracion)}
+                    </span>
+                  </span>
+                  <span className="whitespace-nowrap font-serif text-[21px]">
+                    {x.desde && <span className="mr-1 font-sans text-[11px] text-gris">desde</span>}
+                    {precio(x.precio)}
+                  </span>
+                </div>
+                <AnimatePresence initial={false}>
+                  {on && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.4, ease: EASE }}
+                      className="overflow-hidden"
+                    >
+                      <div className="flex items-center gap-4 px-4 pb-4">
+                        <img src={fotoCat} alt="" className="h-20 w-20 shrink-0 rounded-lg object-cover" />
+                        <p className="text-[14px] text-gris">{x.detalle}.</p>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </button>
+            </motion.li>
+          )
+        })}
+      </ul>
+      <BarraAccion disabled={!s} onClick={onSeguir}>
+        {s ? (
+          <>
+            <span>Continuar</span>
+            <span className="flex items-center gap-2 font-serif text-[20px]">
+              {s.desde ? 'desde ' : ''}
+              {precio(s.precio)} <ArrowRight size={18} weight="bold" />
+            </span>
+          </>
+        ) : (
+          <span className="w-full text-center">Elegí un servicio</span>
+        )}
+      </BarraAccion>
+    </>
+  )
+}
+
+/* ---------------- 2. profesional ---------------- */
+function PasoProfesional({ servicio, inicial, onElegir }: { servicio: Servicio; inicial: string | null; onElegir: (id: string) => void }) {
+  const lista = useMemo<Profesional[]>(
+    () => [...profesionalesDe(servicio), { id: CUALQUIERA, nombre: 'Cualquiera', rol: 'La primera que tenga lugar', categorias: [], foto: img.general }],
+    [servicio],
+  )
+  const [i, setI] = useState(() => Math.max(0, lista.findIndex((p) => p.id === inicial)))
+  const [dir, setDir] = useState(1)
+  const p = lista[i]
+  const mover = (d: number) => {
+    tocar()
+    setDir(d)
+    setI((v) => (v + d + lista.length) % lista.length)
+  }
+  const soltar = (_: unknown, info: PanInfo) => {
+    if (info.offset.x < -50 || info.velocity.x < -400) mover(1)
+    else if (info.offset.x > 50 || info.velocity.x > 400) mover(-1)
+  }
+
+  return (
+    <>
+      <Titulo>Elegí quién te atiende</Titulo>
+      <div
+        className="relative mx-5 mt-5 h-[min(56dvh,460px)] overflow-hidden rounded-2xl bg-verde outline-none sm:mx-8"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight') mover(1)
+          if (e.key === 'ArrowLeft') mover(-1)
+        }}
+        aria-roledescription="carrusel"
+        aria-label={`Profesional ${i + 1} de ${lista.length}: ${p.nombre}`}
+      >
+        <AnimatePresence initial={false} custom={dir}>
+          <motion.div
+            key={p.id}
+            custom={dir}
+            drag="x"
+            dragConstraints={{ left: 0, right: 0 }}
+            dragElastic={0.4}
+            onDragEnd={soltar}
+            initial={{ x: `${dir * 100}%` }}
+            animate={{ x: 0 }}
+            exit={{ x: `${dir * -30}%`, opacity: 0.4 }}
+            transition={{ type: 'spring', stiffness: 260, damping: 32 }}
+            className="absolute inset-0 cursor-grab touch-pan-y active:cursor-grabbing"
+          >
+            <img src={p.foto} alt="" draggable={false} className="h-full w-full object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-t from-verde via-verde/35 to-verde/5" />
+            <motion.p
+              initial={{ y: 40, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              transition={{ delay: 0.15, duration: 0.6, ease: EASE }}
+              className="absolute bottom-24 left-3 font-serif text-[68px] leading-[0.8] text-papel sm:text-[84px]"
+              style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
+            >
+              {p.nombre}
+            </motion.p>
+            <div className="absolute inset-x-0 bottom-0 p-5 text-papel">
+              <p className="text-[12px] tracking-[0.14em] text-[#cbb27f]">{p.id === CUALQUIERA ? 'SIN PREFERENCIA' : 'PROFESIONAL'}</p>
+              <p className="mt-1 text-[17px]">{p.rol}</p>
+            </div>
+          </motion.div>
+        </AnimatePresence>
+      </div>
+
+      <div className="mt-4 flex items-center justify-center gap-1" role="tablist" aria-label="Elegir profesional">
+        {lista.map((x, k) => (
+          <button
+            key={x.id}
+            role="tab"
+            aria-selected={k === i}
+            aria-label={x.nombre}
+            onClick={() => {
+              if (k === i) return
+              tocar()
+              setDir(k > i ? 1 : -1)
+              setI(k)
+            }}
+            className="relative grid h-12 w-12 place-items-center"
+          >
+            <motion.span
+              animate={{ scale: k === i ? 1.5 : 1, opacity: k === i ? 1 : 0.4 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 20 }}
+              className={`font-serif text-[20px] tabular-nums ${k === i ? 'text-verde' : ''}`}
+            >
+              {k + 1}
+            </motion.span>
+            {k === i && <motion.span layoutId="prof-punto" className="absolute bottom-0 h-[2px] w-5 rounded bg-dorado" />}
+          </button>
+        ))}
+      </div>
+      <p className="text-center text-[13px] text-gris">Deslizá o tocá un número</p>
+
+      <BarraAccion onClick={() => onElegir(p.id)}>
+        <span>{p.id === CUALQUIERA ? 'Seguir sin preferencia' : `Reservar con ${p.nombre}`}</span>
+        <ArrowRight size={18} weight="bold" />
+      </BarraAccion>
+    </>
+  )
+}
+
+/* ---------------- 3. cuándo ---------------- */
+function PasoCuando({
+  servicio, profId, turnos, fecha, hora, onFecha, onHora, onSeguir,
 }: {
   servicio: Servicio
+  profId: string | null
   turnos: Turno[]
   fecha: string | null
   hora: string | null
   onFecha: (f: string) => void
   onHora: (h: string) => void
-  onVolver: () => void
   onSeguir: () => void
 }) {
-  const { ini, fin } = diasReservables()
-  const [mes, setMes] = useState(() => {
-    const base = fecha ? new Date(fecha + 'T12:00') : ini
-    return new Date(base.getFullYear(), base.getMonth(), 1)
-  })
-
-  const celdas = useMemo(() => {
-    const primero = new Date(mes.getFullYear(), mes.getMonth(), 1)
-    const offset = (primero.getDay() + 6) % 7 // lunes primero
-    const diasMes = new Date(mes.getFullYear(), mes.getMonth() + 1, 0).getDate()
-    const arr: Array<{ iso: string; dia: number; libres: number; estado: 'pasado' | 'cerrado' | 'lleno' | 'libre' } | null> = []
-    for (let i = 0; i < offset; i++) arr.push(null)
-    for (let d = 1; d <= diasMes; d++) {
-      const date = new Date(mes.getFullYear(), mes.getMonth(), d)
-      const iso = isoLocal(date)
-      if (date < ini || date > fin) {
-        arr.push({ iso, dia: d, libres: 0, estado: 'pasado' })
-        continue
-      }
-      if (!horarios[date.getDay()]) {
-        arr.push({ iso, dia: d, libres: 0, estado: 'cerrado' })
-        continue
-      }
-      const libres = horariosLibres(iso, servicio, turnos).length
-      arr.push({ iso, dia: d, libres, estado: libres ? 'libre' : 'lleno' })
+  const dias = useMemo(() => {
+    const { ini, fin } = diasReservables()
+    const arr: { iso: string; libres: number; cerrado: boolean }[] = []
+    for (const d = new Date(ini); d <= fin; d.setDate(d.getDate() + 1)) {
+      const iso = isoLocal(d)
+      const cerrado = !horarios[d.getDay()]
+      arr.push({ iso, cerrado, libres: cerrado ? 0 : horariosLibres(iso, servicio, turnos, profId).length })
     }
     return arr
-  }, [mes, servicio, turnos, ini, fin])
+  }, [servicio, turnos, profId])
 
-  // al entrar, preselecciona el primer día con lugar
   useEffect(() => {
-    if (!fecha) {
-      const primero = celdas.find((c) => c?.estado === 'libre')
-      if (primero) onFecha(primero.iso)
+    if (!fecha || !dias.find((d) => d.iso === fecha && d.libres)) {
+      const p = dias.find((d) => d.libres)
+      if (p) onFecha(p.iso)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const libres = fecha ? horariosLibres(fecha, servicio, turnos) : []
-  const puedeAtras = mes > new Date(ini.getFullYear(), ini.getMonth(), 1)
-  const puedeAdelante = new Date(mes.getFullYear(), mes.getMonth() + 1, 1) <= fin
-  const mesTxt = new Intl.DateTimeFormat('es-AR', { month: 'long' }).format(mes)
-  const nombreMes = `${mesTxt.charAt(0).toUpperCase()}${mesTxt.slice(1)} ${mes.getFullYear()}`
+  const tira = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = tira.current?.querySelector('[aria-pressed="true"]') as HTMLElement | null
+    if (el && tira.current) tira.current.scrollTo({ left: el.offsetLeft - tira.current.clientWidth / 2 + el.clientWidth / 2, behavior: 'smooth' })
+  }, [fecha])
 
-  const manana = libres.filter((h) => h < '13:00')
-  const tarde = libres.filter((h) => h >= '13:00')
+  const libres = fecha ? horariosLibres(fecha, servicio, turnos, profId) : []
+  const grupos: [string, string[]][] = [
+    ['Mañana', libres.filter((h) => h < '13:00')],
+    ['Tarde', libres.filter((h) => h >= '13:00')],
+  ]
+  const mesVisible = fecha ? new Intl.DateTimeFormat('es-AR', { month: 'long' }).format(desdeIso(fecha)) : ''
 
   return (
-    <div>
-      <h1 className="font-serif text-[40px] leading-[1.05] tracking-[-0.01em] md:text-[52px]">Elegí fecha y hora</h1>
-      <p className="mt-2 text-gris">
-        {servicio.nombre} · {duracionTxt(servicio.duracion)}
-      </p>
-
-      <div className="mt-8 grid gap-6 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-        <div className="rounded-xl border border-linea bg-papel p-4 sm:p-6">
-          <div className="flex items-center justify-between">
+    <>
+      <Titulo>¿Cuándo venís?</Titulo>
+      <p className="px-5 pt-4 text-[12px] font-medium uppercase tracking-[0.14em] text-madera sm:px-8">{mesVisible}</p>
+      <div ref={tira} className="no-scrollbar relative mt-2 flex gap-2 overflow-x-auto px-5 pb-1 sm:px-8" aria-label="Días">
+        {dias.map((d) => {
+          const date = desdeIso(d.iso)
+          const on = fecha === d.iso
+          const off = d.cerrado || !d.libres
+          return (
             <button
-              className="grid h-10 w-10 place-items-center rounded-full border border-linea disabled:opacity-30"
-              onClick={() => setMes(new Date(mes.getFullYear(), mes.getMonth() - 1, 1))}
-              disabled={!puedeAtras}
-              aria-label="Mes anterior"
+              key={d.iso}
+              disabled={off}
+              onClick={() => onFecha(d.iso)}
+              aria-pressed={on}
+              aria-label={`${fechaLarga(d.iso)}${off ? ', sin lugar' : `, ${d.libres} horarios`}`}
+              className={`relative flex w-[60px] shrink-0 flex-col items-center rounded-xl border py-2.5 transition-colors ${
+                on ? 'border-verde text-papel' : off ? 'border-transparent text-[#c4bdb1]' : 'border-linea bg-papel'
+              }`}
             >
-              <CaretLeft size={16} weight="bold" />
-            </button>
-            <p className="font-serif text-[22px]">{nombreMes}</p>
-            <button
-              className="grid h-10 w-10 place-items-center rounded-full border border-linea disabled:opacity-30"
-              onClick={() => setMes(new Date(mes.getFullYear(), mes.getMonth() + 1, 1))}
-              disabled={!puedeAdelante}
-              aria-label="Mes siguiente"
-            >
-              <CaretRight size={16} weight="bold" />
-            </button>
-          </div>
-          <div className="mt-4 grid grid-cols-7 gap-1 text-center text-[12px] text-gris">
-            {DIAS_CORTOS.map((d, i) => (
-              <span key={i} className="py-1">
-                {d}
+              {on && <motion.span layoutId="dia" className="absolute inset-0 rounded-xl bg-verde" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
+              <span className="relative text-[11px] uppercase tracking-wider opacity-80">
+                {new Intl.DateTimeFormat('es-AR', { weekday: 'short' }).format(date).replace('.', '')}
               </span>
-            ))}
-          </div>
-          <div className="mt-1 grid grid-cols-7 gap-1">
-            {celdas.map((c, i) =>
-              c ? (
-                <button
-                  key={c.iso}
-                  disabled={c.estado !== 'libre'}
-                  onClick={() => onFecha(c.iso)}
-                  aria-pressed={fecha === c.iso}
-                  aria-label={`${fechaLarga(c.iso)}${c.estado === 'libre' ? `, ${c.libres} horarios` : c.estado === 'lleno' ? ', sin lugar' : ''}`}
-                  className={`relative grid aspect-square place-items-center rounded-lg text-[15px] tabular-nums transition ${
-                    fecha === c.iso
-                      ? 'bg-verde text-papel'
-                      : c.estado === 'libre'
-                        ? 'border border-linea bg-hueso/40 hover:border-verde'
-                        : 'text-[#c4bdb1]'
-                  } ${c.iso === isoLocal(new Date()) && fecha !== c.iso ? 'ring-1 ring-dorado' : ''}`}
-                >
-                  {c.dia}
-                  {c.estado === 'lleno' && <span className="absolute bottom-1.5 h-px w-3 bg-[#c4bdb1]" aria-hidden="true" />}
-                </button>
-              ) : (
-                <span key={`v${i}`} />
-              ),
+              <span className="relative font-serif text-[26px] leading-tight tabular-nums">{date.getDate()}</span>
+              <span className={`relative h-1 w-1 rounded-full ${!off && !on ? 'bg-salvia-tx/60' : 'bg-transparent'}`} />
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="px-5 pb-4 sm:px-8">
+        <AnimatePresence mode="wait">
+          <motion.div key={fecha ?? 'nada'} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
+            {fecha && libres.length === 0 && (
+              <p className="mt-6 rounded-xl border border-dashed border-linea p-6 text-center text-gris">Este día no quedan horarios. Probá con otro.</p>
             )}
-          </div>
-          <div className="mt-4 flex flex-wrap gap-4 border-t border-linea pt-4 text-[12px] text-gris">
-            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm border border-linea" /> Disponible</span>
-            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-verde" /> Elegido</span>
-            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm ring-1 ring-dorado" /> Hoy</span>
-            <span className="flex items-center gap-1.5"><span className="h-px w-2.5 bg-[#c4bdb1]" /> Sin lugar</span>
-          </div>
-        </div>
-
-        <div>
-          {fecha ? (
-            <>
-              <p className="font-medium">{fechaLarga(fecha)}</p>
-              <p className="text-[14px] text-gris">{libres.length} horarios disponibles</p>
-              {[['Mañana', manana], ['Tarde', tarde]].map(([t, hs]) =>
-                (hs as string[]).length ? (
-                  <div key={t as string} className="mt-5">
-                    <p className="eyebrow mb-2">{t as string}</p>
-                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-3">
-                      {(hs as string[]).map((h) => (
-                        <button
-                          key={h}
-                          onClick={() => onHora(h)}
-                          aria-pressed={hora === h}
-                          className={`relative min-h-[46px] rounded-lg border text-[15px] tabular-nums transition active:scale-[0.97] ${
-                            hora === h ? 'border-verde text-papel' : 'border-linea bg-papel hover:border-verde'
-                          }`}
-                        >
-                          {hora === h && (
-                            <motion.span layoutId="hora" className="absolute inset-0 rounded-lg bg-verde" transition={{ type: 'spring', stiffness: 300, damping: 30 }} />
-                          )}
-                          <span className="relative">{h}</span>
-                        </button>
-                      ))}
-                    </div>
+            {grupos.map(([t, hs]) =>
+              hs.length ? (
+                <div key={t} className="mt-6">
+                  <p className="mb-3 flex items-center gap-2 text-[13px] font-medium">
+                    <span className="h-px w-4 bg-dorado" /> {t}
+                  </p>
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                    {hs.map((h, k) => (
+                      <motion.button
+                        key={h}
+                        initial={{ opacity: 0, scale: 0.94 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ delay: k * 0.025 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onHora(h)}
+                        aria-pressed={hora === h}
+                        className={`relative min-h-[48px] rounded-lg border text-[15px] tabular-nums ${hora === h ? 'border-verde text-papel' : 'border-linea bg-papel'}`}
+                      >
+                        {hora === h && <motion.span layoutId="hora" className="absolute inset-0 rounded-lg bg-verde" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
+                        <span className="relative">{h}</span>
+                      </motion.button>
+                    ))}
                   </div>
-                ) : null,
-              )}
-            </>
-          ) : (
-            <div className="grid h-full min-h-[200px] place-items-center rounded-xl border border-dashed border-linea p-6 text-center text-gris">
-              Elegí un día del calendario para ver los horarios.
-            </div>
-          )}
-        </div>
+                </div>
+              ) : null,
+            )}
+          </motion.div>
+        </AnimatePresence>
       </div>
 
-      <div className="mt-10 flex gap-3">
-        <button className="btn-borde w-12 px-0" onClick={onVolver} aria-label="Volver al paso anterior">
-          <ArrowLeft size={18} weight="bold" />
-        </button>
-        <button className="btn-oscuro flex-1 sm:max-w-[280px] disabled:opacity-40" disabled={!hora} onClick={onSeguir}>
-          {hora ? 'Continuar' : 'Elegí un horario'}
-        </button>
-      </div>
-    </div>
+      <BarraAccion disabled={!hora} onClick={onSeguir}>
+        {hora && fecha ? (
+          <>
+            <span>Continuar</span>
+            <span className="flex items-center gap-2 capitalize">
+              {new Intl.DateTimeFormat('es-AR', { weekday: 'short', day: 'numeric' }).format(desdeIso(fecha)).replace('.', '')} · {hora}
+              <ArrowRight size={18} weight="bold" />
+            </span>
+          </>
+        ) : (
+          <span className="w-full text-center">Elegí un horario</span>
+        )}
+      </BarraAccion>
+    </>
   )
 }
 
-/* ---------- paso 3: datos ---------- */
-type Datos = { nombre: string; telefono: string; email: string; notas: string }
-
-function validar(d: Datos) {
-  const e: Partial<Record<keyof Datos, string>> = {}
-  if (d.nombre.trim().length < 3) e.nombre = 'Escribí tu nombre y apellido.'
-  const dig = d.telefono.replace(/\D/g, '')
-  if (dig.length < 8 || dig.length > 13) e.telefono = 'Revisá el número: entre 8 y 13 dígitos, con código de área.'
-  if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email)) e.email = 'El email no parece válido.'
-  return e
-}
-
+/* ---------------- 4. revisar y confirmar ---------------- */
 const BORRADOR = 'kuyen.datos.v1'
 
-function PasoDatos({ onVolver, onConfirmar }: { onVolver: () => void; onConfirmar: (d: Datos) => boolean }) {
-  const [d, setD] = useState<Datos>(() => {
+function PasoRevisar({
+  servicio, hora, onConfirmar, onOcupado,
+}: {
+  servicio: Servicio
+  hora: string
+  onConfirmar: (d: { nombre: string; telefono: string; notas: string }) => boolean
+  onOcupado: () => void
+}) {
+  const [d, setD] = useState(() => {
     try {
       const raw = localStorage.getItem(BORRADOR)
-      if (raw) return { ...JSON.parse(raw), notas: '' }
+      if (raw) {
+        const v = JSON.parse(raw)
+        return { nombre: v.nombre ?? '', telefono: v.telefono ?? '', notas: '' }
+      }
     } catch { /* sin almacenamiento */ }
-    return { nombre: '', telefono: '', email: '', notas: '' }
+    return { nombre: '', telefono: '', notas: '' }
   })
-  const [tocado, setTocado] = useState<Partial<Record<keyof Datos, boolean>>>({})
+  const [tocado, setTocado] = useState(false)
   const [enviando, setEnviando] = useState(false)
-  const [aviso, setAviso] = useState<string | null>(null)
-  const errores = validar(d)
-  const valido = Object.keys(errores).length === 0
-
-  const campo = (k: keyof Datos) => ({
-    id: `campo-${k}`,
-    value: d[k],
-    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setD({ ...d, [k]: e.target.value }),
-    onBlur: () => setTocado({ ...tocado, [k]: true }),
-    'aria-invalid': tocado[k] && errores[k] ? true : undefined,
-    'aria-describedby': errores[k] ? `error-${k}` : undefined,
-  })
-  const error = (k: keyof Datos) =>
-    tocado[k] && errores[k] ? (
-      <p id={`error-${k}`} className="text-[13px] text-rojo">
-        {errores[k]}
-      </p>
-    ) : null
+  const [ocupado, setOcupado] = useState(false)
+  const errNombre = d.nombre.trim().length < 3 ? 'Escribí tu nombre y apellido.' : null
+  const dig = d.telefono.replace(/\D/g, '')
+  const errTel = dig.length < 8 || dig.length > 13 ? 'Revisá el número: entre 8 y 13 dígitos, con código de área.' : null
 
   const enviar = (e: React.FormEvent) => {
     e.preventDefault()
-    setTocado({ nombre: true, telefono: true, email: true })
-    if (!valido) return
+    setTocado(true)
+    if (errNombre || errTel) return
     setEnviando(true)
     try {
-      localStorage.setItem(BORRADOR, JSON.stringify({ nombre: d.nombre, telefono: d.telefono, email: d.email }))
+      localStorage.setItem(BORRADOR, JSON.stringify({ nombre: d.nombre, telefono: d.telefono }))
     } catch { /* sin almacenamiento */ }
-    // pequeña espera para que la confirmación se sienta como un envío real
     setTimeout(() => {
-      const ok = onConfirmar(d)
-      if (!ok) setAviso('Ese horario se acaba de ocupar. Elegí otro, por favor.')
-      setEnviando(false)
-    }, 700)
+      if (!onConfirmar(d)) {
+        setOcupado(true)
+        setEnviando(false)
+      }
+    }, 950)
   }
 
+  const [hh, mm] = hora.split(':')
   return (
-    <form onSubmit={enviar} noValidate>
-      <h1 className="font-serif text-[40px] leading-[1.05] tracking-[-0.01em] md:text-[52px]">Tus datos</h1>
-      <p className="mt-2 text-gris">Te escribimos para confirmar el turno por WhatsApp.</p>
-      {aviso && <p className="mt-4 rounded-md bg-rojo-bg px-4 py-3 text-[14px] text-rojo">{aviso}</p>}
-      <div className="mt-8 grid max-w-[560px] gap-5">
+    <form onSubmit={enviar} noValidate className="flex flex-1 flex-col">
+      <Titulo>Revisá tu turno</Titulo>
+      <div className="mx-5 mt-5 overflow-hidden rounded-2xl bg-verde p-6 text-papel sm:mx-8">
+        <p className="text-[12px] tracking-[0.14em] text-[#cbb27f]">TE ESPERAMOS A LAS</p>
+        <motion.p
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.15, duration: 0.6, ease: EASE }}
+          className="mt-1 font-serif text-[88px] leading-[0.9] tabular-nums tracking-[-0.03em]"
+        >
+          {hh}
+          <span className="text-[#cbb27f]">:</span>
+          {mm}
+        </motion.p>
+        <div className="mt-4 flex items-baseline justify-between border-t border-papel/15 pt-4">
+          <span className="text-papel/75">Abonás en el local</span>
+          <span className="font-serif text-[28px]">
+            {servicio.desde && <span className="mr-1 font-sans text-[12px] text-papel/70">desde</span>}
+            {precio(servicio.precio)}
+          </span>
+        </div>
+      </div>
+
+      {ocupado && (
+        <div className="mx-5 mt-4 flex items-center justify-between gap-3 rounded-lg bg-rojo-bg px-4 py-3 text-[14px] text-rojo sm:mx-8">
+          Ese horario se acaba de ocupar.
+          <button type="button" onClick={onOcupado} className="min-h-[44px] font-medium underline">Elegir otro</button>
+        </div>
+      )}
+
+      <div className="mt-6 grid gap-5 px-5 pb-4 sm:px-8">
         <div className="grid gap-2">
           <label htmlFor="campo-nombre" className="text-[14px] font-medium">Nombre y apellido</label>
-          <input className="campo" autoComplete="name" placeholder="Ej.: Martina Quiroga" {...campo('nombre')} />
-          {error('nombre')}
+          <input id="campo-nombre" className="campo" autoComplete="name" placeholder="Ej.: Martina Quiroga" value={d.nombre}
+            onChange={(e) => setD({ ...d, nombre: e.target.value })} aria-invalid={tocado && !!errNombre} />
+          {tocado && errNombre && <p className="text-[13px] text-rojo">{errNombre}</p>}
         </div>
         <div className="grid gap-2">
-          <label htmlFor="campo-telefono" className="text-[14px] font-medium">Teléfono / WhatsApp</label>
-          <input className="campo" type="tel" inputMode="tel" autoComplete="tel" placeholder="11 4387-2916" {...campo('telefono')} />
-          {error('telefono')}
+          <label htmlFor="campo-telefono" className="text-[14px] font-medium">WhatsApp</label>
+          <input id="campo-telefono" className="campo" type="tel" inputMode="tel" autoComplete="tel" placeholder="11 4387-2916" value={d.telefono}
+            onChange={(e) => setD({ ...d, telefono: e.target.value })} aria-invalid={tocado && !!errTel} />
+          {tocado && errTel ? <p className="text-[13px] text-rojo">{errTel}</p> : <p className="text-[13px] text-gris">Te mandamos la confirmación y un recordatorio antes del turno.</p>}
         </div>
         <div className="grid gap-2">
-          <label htmlFor="campo-email" className="text-[14px] font-medium">
-            Email <span className="font-normal text-gris">(opcional)</span>
-          </label>
-          <input className="campo" type="email" autoComplete="email" placeholder="tu@email.com" {...campo('email')} />
-          {error('email')}
-        </div>
-        <div className="grid gap-2">
-          <label htmlFor="campo-notas" className="text-[14px] font-medium">
-            Algo que debamos saber <span className="font-normal text-gris">(opcional)</span>
-          </label>
-          <textarea className="campo min-h-[96px] py-3" placeholder="Alergias, diseño que te gustaría, si es tu primera vez…" {...campo('notas')} />
+          <label htmlFor="campo-notas" className="text-[14px] font-medium">Algo que debamos saber <span className="font-normal text-gris">(opcional)</span></label>
+          <textarea id="campo-notas" className="campo min-h-[84px] py-3" placeholder="Alergias, diseño que te gustaría, si es tu primera vez…" value={d.notas}
+            onChange={(e) => setD({ ...d, notas: e.target.value })} />
         </div>
       </div>
-      <div className="mt-10 flex max-w-[560px] gap-3">
-        <button type="button" className="btn-borde w-12 px-0" onClick={onVolver} aria-label="Volver al paso anterior">
-          <ArrowLeft size={18} weight="bold" />
-        </button>
-        <button type="submit" className="btn-primario flex-1" disabled={enviando}>
-          {enviando ? (
-            <span className="flex items-center gap-2">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-papel" />
-              Confirmando…
-            </span>
-          ) : (
-            'Confirmar turno'
-          )}
-        </button>
-      </div>
+
+      <BarraAccion type="submit" disabled={enviando} cargando={enviando}>
+        {enviando ? <span className="w-full text-center">Confirmando…</span> : (<><span>Confirmar turno</span><Check size={18} weight="bold" /></>)}
+      </BarraAccion>
     </form>
   )
 }
 
-/* ---------- resumen lateral ---------- */
-function Resumen({ servicio, fecha, hora }: { servicio: Servicio | null; fecha: string | null; hora: string | null }) {
-  const filas: Array<[string, string | null]> = [
-    ['Servicio', servicio?.nombre ?? null],
-    ['Duración', servicio ? duracionTxt(servicio.duracion) : null],
-    ['Fecha', fecha ? fechaLarga(fecha) : null],
-    ['Hora', hora ? `${hora} h` : null],
-  ]
+/* ---------------- capas a pantalla completa ---------------- */
+function Capa({ children }: { children: React.ReactNode }) {
   return (
-    <aside className="h-fit rounded-xl border border-linea bg-papel p-6 lg:sticky lg:top-28">
-      <div className="flex items-center gap-2">
-        <Isotipo className="h-6 w-6 text-verde" />
-        <p className="eyebrow">Resumen de tu turno</p>
-      </div>
-      <dl className="mt-4">
-        {filas.map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-4 border-b border-linea py-3 text-[15px] last:border-0">
-            <dt className="text-gris">{k}</dt>
-            <dd className={`text-right ${v ? 'font-medium' : 'text-[#c4bdb1]'}`}>{v ?? 'Sin elegir'}</dd>
-          </div>
-        ))}
-      </dl>
-      {servicio && (
-        <div className="mt-2 flex items-baseline justify-between border-t border-linea pt-4">
-          <span className="text-gris">Total</span>
-          <span className="font-serif text-[28px]">
-            {servicio.desde && <span className="mr-1 font-sans text-[12px] text-gris">desde</span>}
-            {precio(servicio.precio)}
-          </span>
-        </div>
-      )}
-      <p className="mt-4 text-[13px] text-gris">Abonás en el local. Podés cancelar desde Mis turnos.</p>
-    </aside>
+    <motion.div
+      initial={{ clipPath: 'circle(0% at 50% 100%)' }}
+      animate={{ clipPath: 'circle(150% at 50% 100%)' }}
+      exit={{ opacity: 0, transition: { duration: 0.35 } }}
+      transition={{ duration: 0.6, ease: EASE }}
+      className="fixed inset-0 z-50 grid place-items-center bg-verde text-papel"
+    >
+      {children}
+    </motion.div>
   )
 }
 
-/* ---------- confirmación ---------- */
-function Confirmacion({ turno, onOtro }: { turno: Turno; onOtro: () => void }) {
-  const s = servicios.find((x) => x.id === turno.servicioId)!
-  const msg = `Hola Küyen, reservé ${s.nombre} para el ${fechaLarga(turno.fecha)} a las ${turno.hora} h. Soy ${turno.nombre}.`
+function Intro() {
   return (
-    <div className="mx-auto max-w-[520px] pt-6 text-center">
-      <motion.div
-        initial={{ scale: 0.6, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ type: 'spring', stiffness: 200, damping: 14 }}
-        className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-verde text-papel"
-      >
-        <Check size={28} weight="bold" />
-      </motion.div>
-      <h1 className="mt-6 font-serif text-[44px] leading-[1.05]">¡Turno reservado!</h1>
-      <p className="mt-2 text-gris">Gracias por elegir tu bienestar, {turno.nombre.split(' ')[0]}. Te esperamos.</p>
-      <dl className="mt-8 rounded-xl border border-linea bg-papel p-6 text-left">
-        {[
-          ['Servicio', s.nombre],
-          ['Fecha', fechaLarga(turno.fecha)],
-          ['Hora', `${turno.hora} h`],
-          ['A nombre de', turno.nombre],
-        ].map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-4 border-b border-linea py-3 text-[15px] last:border-0">
-            <dt className="text-gris">{k}</dt>
-            <dd className="text-right font-medium">{v}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="mt-8 grid gap-3">
-        {ESTUDIO.whatsapp && (
-          <a className="btn-primario" href={`https://wa.me/${ESTUDIO.whatsapp}?text=${encodeURIComponent(msg)}`}>
-            <WhatsappLogo size={18} weight="bold" /> Avisar por WhatsApp
-          </a>
-        )}
-        <a href="#mis-turnos" className="btn-oscuro">
-          Ver mis turnos
-        </a>
-        <button onClick={onOtro} className="py-2 text-[14px] text-gris underline-offset-4 hover:text-tinta hover:underline">
-          Reservar otro turno
-        </button>
+    <motion.div exit={{ opacity: 0, transition: { duration: 0.45 } }} className="fixed inset-0 z-50 grid place-items-center bg-verde text-papel">
+      <div className="text-center">
+        <motion.div initial={{ scale: 0.6, opacity: 0, rotate: -12 }} animate={{ scale: 1, opacity: 1, rotate: 0 }} transition={{ duration: 0.8, ease: EASE }}>
+          <Isotipo className="mx-auto h-20 w-20 text-[#cbb27f]" />
+        </motion.div>
+        <motion.p initial={{ opacity: 0, letterSpacing: '0.6em' }} animate={{ opacity: 1, letterSpacing: '0.22em' }} transition={{ delay: 0.2, duration: 0.9, ease: EASE }}
+          className="mt-5 pl-[0.22em] font-serif text-[40px]">
+          KÜYEN
+        </motion.p>
+        <motion.p initial={{ opacity: 0 }} animate={{ opacity: 0.7 }} transition={{ delay: 0.5 }} className="mt-1 text-[12px] tracking-[0.3em]">
+          RESERVÁ TU MOMENTO
+        </motion.p>
       </div>
-    </div>
+    </motion.div>
+  )
+}
+
+function Puente({ texto }: { texto: string }) {
+  return (
+    <Capa>
+      <motion.p initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.2, duration: 0.5, ease: EASE }}
+        className="px-8 text-center font-serif text-[52px] italic leading-[1.02] sm:text-[72px]">
+        {texto}
+      </motion.p>
+    </Capa>
+  )
+}
+
+function Agendado() {
+  return (
+    <Capa>
+      <div className="text-center">
+        <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.25, type: 'spring', stiffness: 220, damping: 14 }}
+          className="mx-auto grid h-20 w-20 place-items-center rounded-full bg-papel text-verde">
+          <Check size={36} weight="bold" />
+        </motion.div>
+        <motion.p initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.35, duration: 0.5, ease: EASE }}
+          className="mt-6 px-6 font-serif text-[56px] italic leading-none sm:text-[72px]">
+          ¡Turno agendado!
+        </motion.p>
+      </div>
+    </Capa>
+  )
+}
+
+function Listo({ turno, onOtro }: { turno: Turno; onOtro: () => void }) {
+  const s = servicios.find((x) => x.id === turno.servicioId)!
+  const p = profesionales.find((x) => x.id === turno.profesionalId)
+  const nombre = turno.nombre.trim().split(' ')[0]
+  const msg = `Hola Küyen, reservé ${s.nombre}${p ? ` con ${p.nombre}` : ''} para el ${fechaLarga(turno.fecha)} a las ${turno.hora} h. Soy ${turno.nombre}.`
+  return (
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="fixed inset-0 z-50 overflow-y-auto bg-verde text-papel">
+      <div className="mx-auto flex min-h-[100dvh] max-w-[480px] flex-col px-6 pb-8 pt-16">
+        <motion.div initial={{ scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 200, damping: 16 }}
+          className="grid h-14 w-14 place-items-center rounded-full bg-[#cbb27f] text-verde">
+          <Check size={26} weight="bold" />
+        </motion.div>
+        <motion.h2 initial={{ y: 16, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.1, duration: 0.6, ease: EASE }}
+          className="mt-6 font-serif text-[60px] leading-[0.95]">
+          ¡Listo, <em>{nombre}</em>!
+        </motion.h2>
+        <p className="mt-3 text-papel/75">Tu turno quedó agendado. Gracias por elegir tu bienestar.</p>
+
+        <motion.div initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.25, duration: 0.6, ease: EASE }}
+          className="mt-8 rounded-2xl bg-papel/[0.07] p-5 ring-1 ring-papel/10">
+          <div className="flex items-end justify-between gap-4">
+            <p className="font-serif text-[56px] leading-none tabular-nums">{turno.hora}</p>
+            <p className="pb-1 text-right text-[14px] text-papel/80">{fechaLarga(turno.fecha)}</p>
+          </div>
+          <dl className="mt-4 space-y-2 border-t border-papel/10 pt-4 text-[15px]">
+            <div className="flex justify-between gap-4"><dt className="text-papel/60">Servicio</dt><dd className="text-right">{s.nombre}</dd></div>
+            {p && <div className="flex justify-between gap-4"><dt className="text-papel/60">Con</dt><dd>{p.nombre}</dd></div>}
+            <div className="flex justify-between gap-4"><dt className="text-papel/60">Duración</dt><dd>{duracionTxt(s.duracion)}</dd></div>
+            <div className="flex justify-between gap-4"><dt className="text-papel/60">Dónde</dt><dd className="text-right">{ESTUDIO.zona}</dd></div>
+          </dl>
+        </motion.div>
+
+        <div className="mt-auto grid gap-3 pt-10">
+          {ESTUDIO.whatsapp && (
+            <a className="btn min-h-[56px] bg-[#cbb27f] text-verde hover:bg-[#d6bf91]" href={`https://wa.me/${ESTUDIO.whatsapp}?text=${encodeURIComponent(msg)}`}>
+              <WhatsappLogo size={20} weight="bold" /> Confirmar por WhatsApp
+            </a>
+          )}
+          <a href="#mis-turnos" className="btn min-h-[56px] bg-papel text-verde hover:bg-hueso">Ver mis turnos</a>
+          <button onClick={onOtro} className="min-h-[44px] text-[14px] text-papel/70 hover:text-papel">Reservar otro turno</button>
+        </div>
+      </div>
+    </motion.div>
   )
 }
