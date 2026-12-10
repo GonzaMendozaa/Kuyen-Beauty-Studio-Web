@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useDragControls } from 'motion/react'
 import {
   CalendarBlank, CashRegister, Check, Copy, SignOut, CaretLeft, CaretRight, Camera, Phone, Plus, Sparkle, UsersThree, X,
 } from '@phosphor-icons/react'
-import { categorias, duracionTxt, fotoDeCategoria, horarios, precio, servicios, type CategoriaId, type Profesional } from '../data'
+import { categorias, COMISION_POR_DEFECTO, duracionTxt, img, fotoDeCategoria, horarios, precio, servicios, type CategoriaId, type Profesional } from '../data'
 import { type SesionPanel, emailEnUso, hashClave, aHora, aMin, duracionDe, fechaLarga, isoLocal, nuevoId, ocupacion, sumarDias, useAgenda, type Turno } from '../agenda'
 import { Isotipo } from '../components/Marca'
 import { Contador } from '../components/Vida'
@@ -22,9 +22,11 @@ export type Sesion = SesionPanel
 export function Admin({ sesion, onSalir }: { sesion: Sesion; onSalir: () => void }) {
   const [vista, setVista] = useState<Vista>('agenda')
   const esDuena = sesion.rol === 'duena'
+  // recepción: agenda de todo el equipo y caja; la dueña ve todo; una profesional, solo su agenda
+  const puede = (id: Vista) => esDuena || id === 'agenda' || (sesion.rol === 'recepcion' && id === 'caja')
   const secciones = (
-    [['agenda', esDuena ? 'Agenda' : 'Mi agenda', CalendarBlank], ['caja', 'Caja', CashRegister], ['servicios', 'Servicios', Sparkle], ['equipo', 'Equipo', UsersThree]] as const
-  ).filter(([id]) => esDuena || id === 'agenda')
+    [['agenda', sesion.rol === 'profesional' ? 'Mi agenda' : 'Agenda', CalendarBlank], ['caja', 'Caja', CashRegister], ['servicios', 'Servicios', Sparkle], ['equipo', 'Equipo', UsersThree]] as const
+  ).filter(([id]) => puede(id))
   const ir = (v: Vista) => {
     setVista(v)
     window.scrollTo({ top: 0 })
@@ -57,7 +59,7 @@ export function Admin({ sesion, onSalir }: { sesion: Sesion; onSalir: () => void
           <div className="flex items-center gap-3">
             <div className="hidden text-right leading-tight sm:block">
               <p className="text-[14px] font-medium">{sesion.nombre}</p>
-              <p className="text-[12px] text-gris">{esDuena ? (sesion.profId ? 'Dueña' : 'Cuenta del estudio') : 'Profesional'}</p>
+              <p className="text-[12px] text-gris">{esDuena ? (sesion.profId ? 'Dueña' : 'Cuenta del estudio') : sesion.rol === 'recepcion' ? 'Recepción y caja' : 'Profesional'}</p>
             </div>
             <button onClick={onSalir} className="flex min-h-[40px] items-center gap-1.5 rounded-md px-2 text-[14px] text-gris hover:text-tinta" aria-label="Cerrar sesión">
               <SignOut size={18} weight="bold" /> <span className="hidden md:inline">Salir</span>
@@ -68,7 +70,7 @@ export function Admin({ sesion, onSalir }: { sesion: Sesion; onSalir: () => void
       <main className={`mx-auto max-w-[1400px] px-4 pt-5 md:px-8 md:pt-8 ${secciones.length > 1 ? 'pb-28 sm:pb-20' : 'pb-20'}`}>
         <AnimatePresence mode="wait">
           <motion.div key={vista} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3, ease: EASE }}>
-            {vista === 'agenda' || !esDuena ? <Agenda sesion={sesion} /> : vista === 'caja' ? <Caja quien={sesion.nombre} /> : vista === 'servicios' ? <Servicios /> : <Equipo />}
+            {vista === 'agenda' || !puede(vista) ? <Agenda sesion={sesion} /> : vista === 'caja' ? <Caja quien={sesion.nombre} /> : vista === 'servicios' ? <Servicios /> : <Equipo />}
           </motion.div>
         </AnimatePresence>
       </main>
@@ -101,8 +103,8 @@ const ALTO_30 = 44 // px por cada media hora
 
 function Agenda({ sesion }: { sesion: Sesion }) {
   const { turnos, activos: todas, cancelar } = useAgenda()
-  const esDuena = sesion.rol === 'duena'
-  // una profesional solo ve su propia agenda
+  // dueña y recepción ven a todo el equipo; una profesional solo su propia agenda
+  const esDuena = sesion.rol !== 'profesional'
   const activos = esDuena ? todas : todas.filter((p) => p.id === sesion.profId)
   const hoy = isoLocal(new Date())
   const [fecha, setFecha] = useState(hoy)
@@ -564,11 +566,11 @@ function Equipo() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-[13px] text-madera">Equipo</p>
-          <h1 className="font-serif text-[36px] leading-tight md:text-[44px]">Profesionales</h1>
-          <p className="mt-1 text-gris">Quienes estén activas aparecen en la reserva para los servicios que hacen y los días que trabajan.</p>
+          <h1 className="font-serif text-[36px] leading-tight md:text-[44px]">Equipo</h1>
+          <p className="mt-1 text-gris">Las profesionales activas aparecen en la reserva para los servicios que hacen y los días que trabajan. Recepción entra a la agenda y la caja.</p>
         </div>
         <button className="btn-primario" onClick={() => setEditando('nuevo')}>
-          <Plus size={16} weight="bold" /> Agregar profesional
+          <Plus size={16} weight="bold" /> Sumar al equipo
         </button>
       </div>
 
@@ -600,6 +602,7 @@ function Equipo() {
                     <p className="flex items-center gap-2 font-serif text-[26px] leading-tight">
                       {p.nombre}
                       {p.duena && <span className="rounded-full bg-dorado/20 px-2 py-0.5 font-sans text-[11px] text-madera">Dueña</span>}
+                      {p.recepcion && <span className="rounded-full bg-hueso px-2 py-0.5 font-sans text-[11px] text-gris">Recepción</span>}
                     </p>
                     <p className="text-[14px] text-gris">{p.rol}</p>
                     <div className="mt-2 flex flex-wrap gap-1">
@@ -610,7 +613,7 @@ function Equipo() {
                     <p className="mt-2 text-[13px] text-gris">
                       {[1, 2, 3, 4, 5, 6, 0].filter((d) => p.dias.includes(d)).map((d) => DIAS_CORTOS[d]).join(' · ') || 'Sin días asignados'}
                     </p>
-                    <p className="text-[13px] text-gris">{proximos} turnos próximos · {p.duena ? 'administra el local, sin comisión' : `comisión ${p.comision ?? 40}%`}</p>
+                    <p className="text-[13px] text-gris">{p.recepcion ? 'Agenda y caja, no atiende turnos' : `${proximos} turnos próximos · ${p.duena ? 'administra el local, sin comisión' : `comisión ${p.comision ?? 40}%`}`}</p>
                     <p className="truncate text-[13px] text-gris">{p.email ? `Acceso: ${p.email}` : 'Sin acceso al panel'}</p>
                     <div className="mt-auto flex gap-4 pt-3 text-[14px]">
                       <button className="min-h-[40px] font-medium text-verde hover:underline" onClick={() => setEditando(p)}>Editar</button>
@@ -692,6 +695,14 @@ export function leerFoto(file: File): Promise<string> {
   })
 }
 
+type Puesto = 'profesional' | 'duena' | 'recepcion'
+const puestoDe = (p: Profesional): Puesto => (p.duena ? 'duena' : p.recepcion ? 'recepcion' : 'profesional')
+const PUESTOS: { id: Puesto; nombre: string; desc: string }[] = [
+  { id: 'profesional', nombre: 'Profesional', desc: 'Atiende turnos y cobra comisión. En el panel ve solo su agenda.' },
+  { id: 'duena', nombre: 'Dueña', desc: 'Atiende como el resto y además administra: entra a todo el panel y cierra la caja. No lleva comisión, lo suyo queda en el estudio.' },
+  { id: 'recepcion', nombre: 'Recepción y caja', desc: 'Trabaja en el local sin atender servicios: ve la agenda de todo el equipo, cobra y cierra la caja. No aparece en la reserva.' },
+]
+
 function FormProfesional({ inicial, onCerrar, onCredenciales }: { inicial: Profesional | null; onCerrar: () => void; onCredenciales: (c: Credenciales) => void }) {
   const { guardarProfesional } = useAgenda()
   const [p, setP] = useState<Profesional>(
@@ -701,9 +712,9 @@ function FormProfesional({ inicial, onCerrar, onCredenciales }: { inicial: Profe
   const [errFoto, setErrFoto] = useState<string | null>(null)
   const errores = {
     nombre: p.nombre.trim().length < 2 ? 'Escribí el nombre.' : null,
-    categorias: p.categorias.length === 0 ? 'Elegí al menos un tipo de servicio.' : null,
+    categorias: !p.recepcion && p.categorias.length === 0 ? 'Elegí al menos un tipo de servicio.' : null,
     dias: p.dias.length === 0 ? 'Elegí al menos un día.' : null,
-    comision: p.duena ? null : p.comision === undefined || p.comision < 0 || p.comision > 100 || Number.isNaN(p.comision) ? 'Entre 0 y 100.' : null,
+    comision: p.duena || p.recepcion ? null : p.comision === undefined || p.comision < 0 || p.comision > 100 || Number.isNaN(p.comision) ? 'Entre 0 y 100.' : null,
   }
   // alta: el usuario se arma con el nombre y la contraseña se genera sola
   const [clave, setClave] = useState(() => (inicial ? '' : generarClave()))
@@ -729,14 +740,23 @@ function FormProfesional({ inicial, onCerrar, onCredenciales }: { inicial: Profe
     if (!valido) return
     const claveHash = clave ? await hashClave(clave) : p.claveHash
     const email = emailFinal.trim().toLowerCase()
-    guardarProfesional({ ...p, nombre: p.nombre.trim(), rol: p.rol.trim() || 'Profesional', foto, email, claveHash })
+    guardarProfesional({
+      ...p,
+      nombre: p.nombre.trim(),
+      rol: p.rol.trim() || (p.recepcion ? 'Recepción y caja' : 'Profesional'),
+      categorias: p.recepcion ? [] : p.categorias,
+      comision: p.duena || p.recepcion ? 0 : p.comision,
+      foto: p.recepcion && !p.foto ? img.recepcion : foto,
+      email,
+      claveHash,
+    })
     // si se creó la cuenta o se cambió la contraseña, se muestran los datos para compartirlos
     if (clave) onCredenciales({ nombre: p.nombre.trim(), email, clave, nuevo: !inicial })
     else onCerrar()
   }
 
   return (
-    <Panel titulo={inicial ? `Editar a ${inicial.nombre}` : 'Agregar profesional'} onCerrar={onCerrar}>
+    <Panel titulo={inicial ? `Editar a ${inicial.nombre}` : 'Sumar al equipo'} onCerrar={onCerrar}>
       <form onSubmit={guardar} noValidate className="grid gap-6">
         <div className="flex items-center gap-4">
           <img src={foto} alt="" className="arco h-28 w-22 object-cover" />
@@ -768,10 +788,39 @@ function FormProfesional({ inicial, onCerrar, onCredenciales }: { inicial: Profe
           <input id="p-nombre" className="campo" value={p.nombre} onChange={(e) => setP({ ...p, nombre: e.target.value })} placeholder="Ej.: Josefina" aria-invalid={tocado && !!errores.nombre} />
           {tocado && errores.nombre && <p className="text-[13px] text-rojo">{errores.nombre}</p>}
         </div>
-        <div className="grid gap-2">
-          <label htmlFor="p-rol" className="text-[14px] font-medium">Especialidad <span className="font-normal text-gris">(se muestra a la clienta)</span></label>
-          <input id="p-rol" className="campo" value={p.rol} onChange={(e) => setP({ ...p, rol: e.target.value })} placeholder="Ej.: Manicura y nail art" />
-        </div>
+        {/* puesto: define qué ve en el panel y si atiende turnos */}
+        <fieldset className="grid gap-2">
+          <legend className="mb-2 text-[14px] font-medium">Puesto</legend>
+          <div className="grid grid-cols-3 gap-1 rounded-xl border border-linea bg-hueso p-1">
+            {PUESTOS.map((x) => {
+              const on = puestoDe(p) === x.id
+              return (
+                <button
+                  key={x.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setP({ ...p, duena: x.id === 'duena', recepcion: x.id === 'recepcion', comision: x.id === 'profesional' ? p.comision || COMISION_POR_DEFECTO : 0 })}
+                  className={`relative min-h-[44px] rounded-lg px-2 text-[13px] leading-tight ${on ? 'text-papel' : 'text-gris'}`}
+                >
+                  {on && <motion.span layoutId="puesto" className="absolute inset-0 rounded-lg bg-verde" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+                  <span className="relative">{x.nombre}</span>
+                </button>
+              )
+            })}
+          </div>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.p key={puestoDe(p)} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="text-[13px] text-gris">
+              {PUESTOS.find((x) => x.id === puestoDe(p))!.desc}
+            </motion.p>
+          </AnimatePresence>
+        </fieldset>
+
+        {!p.recepcion && (
+          <div className="grid gap-2">
+            <label htmlFor="p-rol" className="text-[14px] font-medium">Especialidad <span className="font-normal text-gris">(se muestra a la clienta)</span></label>
+            <input id="p-rol" className="campo" value={p.rol} onChange={(e) => setP({ ...p, rol: e.target.value })} placeholder="Ej.: Manicura y nail art" />
+          </div>
+        )}
 
         <fieldset className="grid gap-4 rounded-xl border border-linea p-4">
           <legend className="px-1 text-[14px] font-medium">Acceso al panel</legend>
@@ -816,6 +865,7 @@ function FormProfesional({ inicial, onCerrar, onCredenciales }: { inicial: Profe
           </div>
         </fieldset>
 
+        {!p.recepcion && (
         <fieldset className="grid gap-2">
           <legend className="mb-2 text-[14px] font-medium">Qué servicios hace</legend>
           <div className="flex flex-wrap gap-2">
@@ -830,23 +880,9 @@ function FormProfesional({ inicial, onCerrar, onCredenciales }: { inicial: Profe
           </p>
         </fieldset>
 
-        {/* la dueña trabaja a la par del equipo, pero administra el local y cierra la caja */}
-        <label className={`flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${p.duena ? 'border-dorado bg-dorado/10' : 'border-linea'}`}>
-          <input
-            type="checkbox"
-            className="mt-0.5 h-5 w-5 shrink-0 accent-[#34432f]"
-            checked={!!p.duena}
-            onChange={(e) => setP({ ...p, duena: e.target.checked, comision: e.target.checked ? 0 : p.comision || 40 })}
-          />
-          <span>
-            <span className="block text-[14px] font-medium">Es la dueña del estudio</span>
-            <span className="block text-[13px] text-gris">
-              Atiende como el resto del equipo y además administra: entra a Caja, Servicios y Equipo, y cierra la caja. Lo que cobra no lleva comisión, queda en el estudio.
-            </span>
-          </span>
-        </label>
+        )}
 
-        {!p.duena && (
+        {!p.duena && !p.recepcion && (
         <div className="grid gap-2">
           <label htmlFor="p-comision" className="text-[14px] font-medium">Comisión</label>
           <div className="flex items-center gap-3">

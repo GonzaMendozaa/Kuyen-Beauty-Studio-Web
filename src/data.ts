@@ -115,6 +115,8 @@ export interface Profesional {
   claveHash?: string // SHA-256 de la contraseña (en producción lo maneja Supabase Auth)
   /** la dueña: atiende como el resto, administra el local y cierra la caja. No lleva comisión: lo que cobra queda en el estudio. */
   duena?: boolean
+  /** recepción y caja: trabaja en el local y administra la caja, pero no atiende servicios (no aparece en la reserva ni en la agenda) */
+  recepcion?: boolean
 }
 
 // Contraseña de las cuentas de prueba: kuyen2026
@@ -125,6 +127,7 @@ export const cuentaAdminInicial = { email: 'admin@kuyen.com', nombre: 'Administr
 // Equipo inicial de ejemplo. Desde el panel del estudio se agregan, editan y dan de baja.
 export const profesionalesIniciales: Profesional[] = [
   // nombre de ejemplo: reemplazar por el de la dueña real
+  { id: 'julieta', email: 'julieta@kuyen.com', claveHash: CLAVE_DEMO_HASH, comision: 0, recepcion: true, nombre: 'Julieta', rol: 'Recepción y caja', categorias: [], foto: recepcion, dias: [1, 2, 3, 4, 5, 6], activo: true },
   { id: 'carolina', email: 'carolina@kuyen.com', claveHash: CLAVE_DEMO_HASH, comision: 0, duena: true, nombre: 'Carolina', rol: 'Dueña y cosmetóloga', categorias: ['faciales', 'cejas'], foto: cabina, dias: [1, 2, 3, 4, 5, 6], activo: true },
   { id: 'sofia', email: 'sofia@kuyen.com', claveHash: CLAVE_DEMO_HASH, comision: 40, nombre: 'Sofía', rol: 'Manicura y nail art', categorias: ['unas'], foto: unas, dias: [1, 2, 3, 4, 5], activo: true },
   { id: 'valentina', email: 'valentina@kuyen.com', claveHash: CLAVE_DEMO_HASH, comision: 45, nombre: 'Valentina', rol: 'Cosmetóloga', categorias: ['faciales', 'depilacion'], foto: facial, dias: [2, 3, 4, 5, 6], activo: true },

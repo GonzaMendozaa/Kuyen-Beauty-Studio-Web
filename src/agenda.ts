@@ -119,9 +119,12 @@ const normalizarTurno = (t: Turno): Turno =>
     : t
 
 // datos guardados antes de que existiera la marca de dueña: se suma la dueña de ejemplo una sola vez
+// datos guardados antes de que existieran la dueña y la recepción: se suman las de ejemplo una sola vez
 function conDuenaDemo(l: Profesional[]) {
-  if (l.some((p) => p.duena || p.id === 'carolina')) return l
-  return [profesionalesIniciales.find((p) => p.id === 'carolina')!, ...l]
+  const faltan = profesionalesIniciales.filter(
+    (d) => (d.duena && !l.some((p) => p.duena || p.id === d.id)) || (d.recepcion && !l.some((p) => p.recepcion || p.id === d.id)),
+  )
+  return [...faltan, ...l]
 }
 
 let estado: Estado = {
@@ -203,7 +206,8 @@ export function useAgenda() {
   return {
     turnos: e.turnos,
     personal: e.personal,
-    activos: e.personal.filter((p) => p.activo),
+    /** quienes atienden turnos (sin recepción) */
+    activos: e.personal.filter((p) => p.activo && !p.recepcion),
     agregar,
     cancelar,
     guardarProfesional,
@@ -224,7 +228,8 @@ export const useTurnos = useAgenda
 /* ---------- acceso al panel ----------
    Prototipo: valida contra las cuentas guardadas. En producción: Supabase Auth + tabla usuarios_panel. */
 export interface SesionPanel {
-  rol: 'duena' | 'profesional'
+  /** duena: todo el panel · recepcion: agenda de todas y caja · profesional: solo su agenda */
+  rol: 'duena' | 'recepcion' | 'profesional'
   nombre: string
   email: string
   profId?: string
@@ -247,14 +252,16 @@ export async function ingresar(email: string, clave: string): Promise<SesionPane
   if (!p || p.claveHash !== h) return { error: 'El email o la contraseña no son correctos.' }
   if (!p.activo) return { error: 'Tu cuenta está dada de baja. Hablá con la administración del estudio.' }
   // la dueña entra con su propia cuenta y ve todo el panel; también tiene su agenda
-  return { rol: p.duena ? 'duena' : 'profesional', nombre: p.nombre, email: e, profId: p.id }
+  return { rol: rolDe(p), nombre: p.nombre, email: e, profId: p.id }
 }
+
+const rolDe = (p: Profesional): SesionPanel['rol'] => (p.duena ? 'duena' : p.recepcion ? 'recepcion' : 'profesional')
 
 /** Revisa que una sesión guardada siga siendo válida (por ejemplo, que la profesional no haya sido dada de baja). */
 export function sesionVigente(s: SesionPanel) {
   if (s.rol === 'duena' && !s.profId) return s.email === cuentaAdminInicial.email
   const p = estado.personal.find((x) => x.id === s.profId)
-  return !!p && p.activo && !!p.email && normalizarEmail(p.email) === s.email && !!p.duena === (s.rol === 'duena')
+  return !!p && p.activo && !!p.email && normalizarEmail(p.email) === s.email && rolDe(p) === s.rol
 }
 
 export const emailEnUso = (email: string, exceptoId?: string) => {
@@ -263,7 +270,7 @@ export const emailEnUso = (email: string, exceptoId?: string) => {
 }
 
 /* ---------- disponibilidad ---------- */
-export const profesionalesDe = (s: Servicio) => estado.personal.filter((p) => p.activo && p.categorias.includes(s.categoria))
+export const profesionalesDe = (s: Servicio) => estado.personal.filter((p) => p.activo && !p.recepcion && p.categorias.includes(s.categoria))
 
 const trabaja = (p: Profesional, fecha: string) => p.dias.includes(desdeIso(fecha).getDay())
 
@@ -335,7 +342,7 @@ export function ocupacion(profId: string, fecha: string): number | null {
    Se genera una sola vez para que el panel del estudio y la reserva muestren la misma ocupación. */
 const CLIENTAS = [
   ['Agustina Ferreyra', '11 5234-8817'], ['Micaela Benítez', '11 6612-0394'], ['Rocío Paz', '11 4478-2350'],
-  ['Florencia Godoy', '11 3391-7726'], ['Julieta Arce', '11 5870-1143'], ['Belén Sosa', '11 6025-4489'],
+  ['Florencia Godoy', '11 3391-7726'], ['Renata Arce', '11 5870-1143'], ['Belén Sosa', '11 6025-4489'],
   ['Carolina Méndez', '11 4183-9902'], ['Antonella Ríos', '11 3746-5518'], ['Pilar Ledesma', '11 5509-2267'],
   ['Milagros Acosta', '11 6338-7054'], ['Guadalupe Vera', '11 4921-6630'], ['Natalia Correa', '11 5162-3398'],
 ]
@@ -356,7 +363,7 @@ function sembrarDemo() {
   const pasado = new Date(0)
   for (let i = 0; i < 21; i++) {
     const fecha = sumarDias(hoy, i)
-    for (const p of estado.personal.filter((x) => x.activo)) {
+    for (const p of estado.personal.filter((x) => x.activo && !x.recepcion)) {
       const cant = 2 + (hash(fecha + p.id) % 4)
       for (let k = 0; k < cant; k++) {
         const r = hash(fecha + p.id + k)
@@ -416,7 +423,7 @@ function sembrarHistorialDemo() {
     const fecha = sumarDias(hoy, -i)
     const h = horarios[desdeIso(fecha).getDay()]
     if (!h) continue
-    for (const p of estado.personal.filter((x) => x.activo && x.dias.includes(desdeIso(fecha).getDay()))) {
+    for (const p of estado.personal.filter((x) => x.activo && !x.recepcion && x.dias.includes(desdeIso(fecha).getDay()))) {
       const cant = 3 + (hash(fecha + p.id + 'h') % 4)
       for (let k = 0; k < cant; k++) {
         const r = hash(fecha + p.id + 'h' + k)

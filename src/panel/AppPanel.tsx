@@ -189,6 +189,7 @@ function Ingreso({ onEntrar }: { onEntrar: (s: SesionPanel, recordar: boolean) =
         <div className="mt-10 rounded-xl border border-dashed border-linea p-4 text-[13px] text-gris">
           <p className="font-medium text-tinta">Cuentas de prueba</p>
           <p className="mt-1">Dueña: carolina@kuyen.com (atiende y administra)</p>
+          <p>Recepción y caja: julieta@kuyen.com</p>
           <p>Administración: admin@kuyen.com</p>
           <p>Profesional: lucia@kuyen.com (también sofia, valentina, camila)</p>
           <p>Contraseña de todas: kuyen2026</p>

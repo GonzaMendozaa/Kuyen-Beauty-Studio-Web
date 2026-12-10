@@ -13,10 +13,11 @@ Sitio del centro de estética Küyen (Villa Luzuriaga, Buenos Aires) con sistema
 
 La web de clientas y el panel son **dos aplicaciones con links distintos** que comparten el mismo código y datos. La landing no muestra nada de gestión.
 
-- **Ingreso con cuenta propia** (email y contraseña). El rol de la cuenta define qué se ve: administración ve Agenda, Caja, Servicios y Equipo; una profesional, solo su agenda.
+- **Ingreso con cuenta propia** (email y contraseña). El rol de la cuenta define qué se ve: la dueña ve Agenda, Caja, Servicios y Equipo; recepción ve Agenda y Caja; una profesional, solo su agenda.
 - **Alta de personal desde Equipo**: la administración carga a la profesional y el panel le genera el usuario (a partir del nombre) y una contraseña; se muestran una sola vez con un botón para copiar el mensaje y enviárselo. Desde Editar se puede restablecer la contraseña.
 - **Dueña**: en la ficha de la profesional se marca "Es la dueña del estudio". Atiende turnos como el resto (aparece en la reserva y tiene su agenda), entra con su cuenta a todo el panel y cierra la caja. Lo que cobra no lleva comisión: queda en el estudio; sus propinas se muestran aparte.
-- Cuentas de prueba: `carolina@kuyen.com` (dueña, nombre de ejemplo), `admin@kuyen.com` (administración), `lucia@kuyen.com` (y sofia, valentina, camila). Contraseña: `kuyen2026`.
+- **Recepción y caja**: puesto para quien trabaja en el local sin atender servicios. Ve la agenda de todo el equipo, cobra y cierra la caja; no entra a Servicios ni Equipo y no aparece en la reserva.
+- Cuentas de prueba: `carolina@kuyen.com` (dueña, nombre de ejemplo), `julieta@kuyen.com` (recepción y caja), `admin@kuyen.com` (cuenta del estudio), `lucia@kuyen.com` (y sofia, valentina, camila). Contraseña: `kuyen2026`.
 
 - **Agenda**: día por día, una columna por profesional con cada turno (clienta, servicio, horario), línea de "ahora", resumen del día (turnos, facturación estimada, próximo turno) y detalle del turno con WhatsApp de la clienta y cancelación.
 - **Disponibilidad de la semana**: cuánto de su jornada tiene ocupada cada profesional, día por día.
