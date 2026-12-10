@@ -248,11 +248,14 @@ function Arqueo({ r, cerrado, contado, onContado }: { r: Resumen; cerrado: boole
       return { ...m, monto: r.porMedio.get(m.id) ?? 0, cobros: cobros.length, propinas: cobros.reduce((a, t) => a + t.cobro!.propina, 0) }
     })
     .filter((f) => f.id !== 'otro' || f.cobros)
-  const color = (id: MedioPago) => (id === 'efectivo' ? 'bg-verde' : id === 'transferencia' ? 'bg-madera' : 'bg-dorado')
   const efectivo = filas.find((f) => f.id === 'efectivo')
   const esperado = efectivo?.monto ?? 0
   const diferencia = contado === undefined ? null : contado - esperado
   const [txt, setTxt] = useState(contado !== undefined ? String(contado) : '')
+  const { editarTurno } = useAgenda()
+  const transferencias = r.cobrados.filter((t) => t.cobro!.medio === 'transferencia').sort((a, b) => a.hora.localeCompare(b.hora))
+  const verificadas = transferencias.filter((t) => t.cobro!.verificado)
+  const sinVerificar = transferencias.filter((t) => !t.cobro!.verificado).reduce((a, t) => a + totalCobro(t.cobro!) + t.cobro!.propina, 0)
 
   return (
     <section className="overflow-hidden rounded-xl border border-linea bg-papel">
@@ -261,33 +264,82 @@ function Arqueo({ r, cerrado, contado, onContado }: { r: Resumen; cerrado: boole
         <p className="text-[13px] text-gris">{r.cobrados.length} cobros</p>
       </div>
 
-      {/* una sola barra: qué parte del total entró por cada medio */}
-      <div className="px-4 pt-4">
-        <div className="flex h-3 overflow-hidden rounded-full bg-hueso">
-          {filas.map((f) => (
-            <motion.div key={f.id} className={`h-full ${color(f.id)}`} initial={{ width: 0 }} animate={{ width: total ? `${(f.monto / total) * 100}%` : 0 }} transition={{ duration: 0.7, ease: EASE }} />
-          ))}
-        </div>
+      {/* una tarjeta por medio de pago: fácil de leer de un vistazo en el celular */}
+      <div className={`grid gap-2.5 p-4 ${filas.length > 2 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'}`}>
+        {filas.map((f, i) => {
+          const Icono = f.id === 'efectivo' ? Money : f.id === 'transferencia' ? Bank : Receipt
+          const estilo = f.id === 'efectivo' ? 'bg-verde text-papel' : f.id === 'transferencia' ? 'bg-madera text-papel' : 'bg-hueso text-tinta border border-linea'
+          const pct = total ? Math.round((f.monto / total) * 100) : 0
+          return (
+            <motion.div
+              key={f.id}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.08, duration: 0.5, ease: EASE }}
+              className={`relative overflow-hidden rounded-xl p-4 ${estilo} ${filas.length === 3 && i === 2 ? 'col-span-2 sm:col-span-1' : ''}`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="grid h-9 w-9 place-items-center rounded-full bg-papel/15"><Icono size={20} weight="duotone" /></span>
+                <span className="rounded-full bg-papel/15 px-2 py-0.5 text-[12px] tabular-nums">{pct}%</span>
+              </div>
+              <p className="mt-3 text-[13px] opacity-80">{f.nombre}</p>
+              <p className="font-serif text-[28px] leading-tight"><Contador valor={precio(f.monto)} /></p>
+              <p className="mt-1 text-[12px] opacity-75">
+                {f.cobros} {f.cobros === 1 ? 'cobro' : 'cobros'}{f.propinas ? ` · ${precio(f.propinas)} propinas` : ''}
+              </p>
+              {f.id === 'transferencia' && f.cobros > 0 && (
+                <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-papel/20 px-2 py-0.5 text-[12px]">
+                  {verificadas.length === transferencias.length ? <><Check size={12} weight="bold" /> Todas en la cuenta</> : `${verificadas.length} de ${transferencias.length} vistas en la cuenta`}
+                </p>
+              )}
+              {f.id === 'efectivo' && (
+                <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-papel/20 px-2 py-0.5 text-[12px]">
+                  {contado === undefined ? 'Falta contar' : contado - f.monto === 0 ? <><Check size={12} weight="bold" /> Cierra justo</> : contado > f.monto ? `Sobran ${precio(contado - f.monto)}` : `Faltan ${precio(f.monto - contado)}`}
+                </p>
+              )}
+            </motion.div>
+          )
+        })}
       </div>
-      <ul className="divide-y divide-linea px-4">
-        {filas.map((f) => (
-          <li key={f.id} className="flex items-center justify-between gap-3 py-3">
-            <span className="flex items-center gap-2.5">
-              <span className={`h-2.5 w-2.5 rounded-full ${color(f.id)}`} />
-              <span>
-                <span className="block text-[14px]">{f.nombre}</span>
-                <span className="block text-[12px] text-gris">
-                  {f.cobros} {f.cobros === 1 ? 'cobro' : 'cobros'}{f.propinas ? ` · incl. ${precio(f.propinas)} propinas` : ''}
-                </span>
-              </span>
-            </span>
-            <span className="text-right tabular-nums">
-              <span className="block font-medium">{precio(f.monto)}</span>
-              <span className="block text-[12px] text-gris">{total ? Math.round((f.monto / total) * 100) : 0}%</span>
-            </span>
-          </li>
-        ))}
-      </ul>
+
+      {/* transferencias: tildar las que ya se vieron en la cuenta del estudio */}
+      {transferencias.length > 0 && (
+        <div className="border-t border-linea px-4 py-3">
+          <div className="flex items-baseline justify-between">
+            <p className="text-[14px] font-medium">Transferencias para chequear</p>
+            <p className="text-[12px] text-gris">{sinVerificar ? `${precio(sinVerificar)} sin ver` : 'Todo visto'}</p>
+          </div>
+          <p className="text-[12px] text-gris">Tocá cada una cuando la veas en la cuenta del estudio.</p>
+          <ul className="mt-2 divide-y divide-linea">
+            {transferencias.map((t) => {
+              const ok = !!t.cobro!.verificado
+              return (
+                <li key={t.id}>
+                  <button
+                    type="button"
+                    disabled={cerrado}
+                    onClick={() => editarTurno(t.id, { cobro: { ...t.cobro!, verificado: !ok } })}
+                    aria-pressed={ok}
+                    className="flex min-h-[48px] w-full items-center gap-3 text-left"
+                  >
+                    <motion.span
+                      animate={{ scale: ok ? [1, 1.2, 1] : 1 }}
+                      className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${ok ? 'border-madera bg-madera text-papel' : 'border-beige'}`}
+                    >
+                      {ok && <Check size={12} weight="bold" />}
+                    </motion.span>
+                    <span className="min-w-0 flex-1">
+                      <span className={`block truncate text-[14px] ${ok ? 'text-gris line-through' : ''}`}>{t.nombre}</span>
+                      <span className="block text-[12px] text-gris">{t.hora} h</span>
+                    </span>
+                    <span className={`tabular-nums text-[14px] ${ok ? 'text-gris' : 'font-medium'}`}>{precio(totalCobro(t.cobro!) + t.cobro!.propina)}</span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
 
       {/* arqueo de efectivo */}
       <div className="border-t border-linea bg-hueso/60 p-4">

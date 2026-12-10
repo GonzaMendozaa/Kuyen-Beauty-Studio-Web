@@ -41,6 +41,8 @@ export interface Cobro {
   medio: MedioPago
   propina: number
   ts: number
+  /** transferencia confirmada en la cuenta del estudio */
+  verificado?: boolean
 }
 
 /** Servicio + extras (sin propina). */
