@@ -57,18 +57,25 @@ function Heroe() {
   // el servicio más pedido (o el primero disponible) para el aviso de próximo turno libre
   const ref = servicios.find((s) => s.id === 'semipermanente' && s.activo) ?? servicios.find((s) => s.activo)
   const prox = useMemo(() => (ref ? proximoLibre(ref) : null), [turnos, ref])
-  const cuando = prox ? (prox.fecha === isoLocal(new Date()) ? 'Hoy' : fechaLarga(prox.fecha)) : null
+  const hoyIso = isoLocal(new Date())
+  const cuando = prox
+    ? prox.fecha === hoyIso
+      ? 'Hoy'
+      : prox.fecha === isoLocal(new Date(Date.now() + 864e5))
+        ? 'Mañana'
+        : fechaLarga(prox.fecha).replace(/ de [a-z]+$/, '')
+    : null
 
   return (
     <section id="inicio" className="relative mx-auto max-w-[1240px] px-5 pb-16 pt-6 md:px-8 md:pb-24 md:pt-10">
       <div className="grid items-center gap-10 md:grid-cols-12 md:gap-8">
-        <div className="md:col-span-5 md:pr-4">
+        <div className="md:col-span-6 md:pr-4 lg:col-span-5">
           <Revelar>
             <p className="eyebrow flex items-center gap-2">
               <MapPin size={15} weight="bold" /> {ESTUDIO.zona}
             </p>
-            <h1 className="mt-5 font-serif text-[44px] font-normal leading-[1.02] tracking-[-0.02em] md:text-[64px]" aria-label="Belleza en armonía con tu esencia">
-              <TextoRevelado como="span" className="block">Belleza en armonía</TextoRevelado>
+            <h1 className="mt-5 font-serif text-[44px] font-normal leading-[1.04] tracking-[-0.02em] md:text-[52px] xl:text-[64px]" aria-label="Belleza en armonía con tu esencia">
+              <TextoRevelado como="span" className="block sm:whitespace-nowrap">Belleza en armonía</TextoRevelado>
               <TextoRevelado como="span" className="block italic" delay={0.2}>con tu esencia</TextoRevelado>
             </h1>
             <p className="mt-6 max-w-[42ch] text-[17px] text-gris">
@@ -86,42 +93,37 @@ function Heroe() {
           </Revelar>
         </div>
 
-        <div className="relative md:col-span-7">
-          <div className="relative ml-auto grid grid-cols-[1fr_0.62fr] items-end gap-4 md:gap-5">
-            <FotoViva src={img.recepcion} alt="Recepción de Küyen con pared verde y mostrador de madera" className="arco aspect-[3/4]" delay={0.15} rango={24} alMontar />
-            <div className="flex flex-col gap-4 md:gap-5">
-              <FotoViva src={img.salita} alt="Salita de espera con sillones claros y plantas" className="arco aspect-[3/4.4]" delay={0.35} rango={40} alMontar />
-              <motion.div
-                className="listones h-16 origin-left rounded-[14px] bg-papel md:h-24"
-                aria-hidden="true"
-                initial={{ scaleX: 0 }}
-                animate={{ scaleX: 1 }}
-                transition={{ delay: 0.8, duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
-              />
-            </div>
+        <div className="relative md:col-span-6 lg:col-span-7">
+          <div className="relative ml-auto grid max-w-[640px] grid-cols-[1fr_0.7fr] items-end gap-4 md:gap-5">
+            <FotoViva src={img.recepcion} alt="Recepción de Küyen con pared verde y mostrador de madera" className="arco aspect-[4/5]" delay={0.15} rango={0} alMontar />
+            <FotoViva src={img.salita} alt="Salita de espera con sillones claros y plantas" className="arco mb-12 aspect-[3/4]" delay={0.35} rango={0} alMontar />
           </div>
+          {/* próximo turno libre: una franja debajo de las fotos, sin taparlas */}
           {prox && (
-            <motion.div
-              initial={{ opacity: 0, y: 16, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ delay: 1.1, type: 'spring', stiffness: 120, damping: 16 }}
-              className="absolute -bottom-6 left-3 max-w-[260px] rounded-xl border border-linea bg-papel/95 p-4 shadow-[0_18px_40px_-20px_rgba(35,41,31,0.25)] backdrop-blur md:-left-8 md:bottom-10"
+            <motion.a
+              href="#reservar"
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 1.1, type: 'spring', stiffness: 120, damping: 18 }}
+              className="group relative ml-auto mt-5 flex max-w-[640px] items-center justify-between gap-4 rounded-xl border border-linea bg-papel px-4 py-3 shadow-[0_18px_40px_-28px_rgba(35,41,31,0.35)] transition-colors hover:border-verde"
             >
-              <p className="flex items-center gap-2 text-[13px] text-salvia-tx">
-                <span className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-salvia-tx/40" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-salvia-tx" />
+              <span className="min-w-0">
+                <span className="flex items-center gap-2 text-[13px] text-salvia-tx">
+                  <span className="relative flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-salvia-tx/40" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-salvia-tx" />
+                  </span>
+                  Próximo turno libre
                 </span>
-                Próximo turno libre
-              </p>
-              <p className="mt-1 font-serif text-[22px] leading-tight">
-                {cuando}, {prox.hora} h
-              </p>
-              <p className="text-[13px] text-gris">{ref?.nombre}</p>
-              <a href="#reservar" className="mt-2 inline-flex min-h-[32px] items-center gap-1 text-[13px] font-medium text-verde hover:underline">
-                Tomarlo <ArrowRight size={13} weight="bold" />
-              </a>
-            </motion.div>
+                <span className="mt-0.5 block truncate">
+                  <span className="font-serif text-[22px] leading-tight">{cuando}, {prox.hora} h</span>
+                  <span className="ml-2 text-[13px] text-gris">{ref?.nombre}</span>
+                </span>
+              </span>
+              <span className="flex shrink-0 items-center gap-1 text-[14px] font-medium text-verde">
+                Tomarlo <ArrowRight size={14} weight="bold" className="transition-transform duration-300 group-hover:translate-x-1" />
+              </span>
+            </motion.a>
           )}
         </div>
       </div>

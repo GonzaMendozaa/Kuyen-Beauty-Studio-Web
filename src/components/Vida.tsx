@@ -121,8 +121,8 @@ export function FotoViva({ src, alt, className = '', delay = 0, rango = 30, alMo
         alt={alt}
         loading="lazy"
         style={{ y }}
-        initial={{ scale: 1.25 }}
-        {...cuando({ scale: 1.12 })}
+        initial={{ scale: rango ? 1.25 : 1.08 }}
+        {...cuando({ scale: rango ? 1.12 : 1 })}
         transition={{ duration: 1.6, delay, ease: EASE }}
         className="absolute inset-0 h-full w-full object-cover"
       />
