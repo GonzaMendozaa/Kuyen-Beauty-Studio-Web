@@ -1,0 +1,106 @@
+import interior from './assets/img/interior.jpg'
+import salita from './assets/img/salita.jpg'
+import manicura from './assets/img/manicura.jpg'
+import pedicura from './assets/img/pedicura.jpg'
+import recepcion from './assets/img/recepcion.jpg'
+import salida from './assets/img/salida.jpg'
+import general from './assets/img/general.jpg'
+import facial from './assets/img/facial.jpg'
+import unas from './assets/img/unas.jpg'
+import productos from './assets/img/productos.jpg'
+import cabina from './assets/img/cabina.jpg'
+import cejas from './assets/img/cejas.jpg'
+import gotero from './assets/img/gotero.jpg'
+import vela from './assets/img/vela.jpg'
+
+export const img = {
+  interior, salita, manicura, pedicura, recepcion, salida, general,
+  facial, unas, productos, cabina, cejas, gotero, vela,
+}
+
+export const ESTUDIO = {
+  nombre: 'Küyen Beauty Studio',
+  lema: 'Belleza en armonía con tu esencia',
+  zona: 'Villa Luzuriaga, Buenos Aires',
+  instagram: 'https://instagram.com/',
+  // Completar con el número real del estudio (formato internacional sin +). Vacío = se oculta el botón.
+  whatsapp: '',
+}
+
+export type CategoriaId = 'faciales' | 'unas' | 'cejas' | 'depilacion'
+
+export interface Categoria {
+  id: CategoriaId
+  nombre: string
+  bajada: string
+  foto: string
+}
+
+export const categorias: Categoria[] = [
+  { id: 'faciales', nombre: 'Tratamientos faciales', bajada: 'Limpiezas, hidratación y rituales para cada tipo de piel.', foto: facial },
+  { id: 'unas', nombre: 'Uñas', bajada: 'Manicura, pedicura, semipermanente y esculpidas.', foto: unas },
+  { id: 'cejas', nombre: 'Cejas y pestañas', bajada: 'Perfilado, laminado y lifting para una mirada natural.', foto: cejas },
+  { id: 'depilacion', nombre: 'Depilación', bajada: 'Cera tibia descartable, por zona o combinada.', foto: gotero },
+]
+
+export interface Servicio {
+  id: string
+  categoria: CategoriaId
+  nombre: string
+  detalle: string
+  duracion: number // minutos
+  precio: number
+  desde?: boolean
+}
+
+// Precios y duraciones de ejemplo: reemplazar por los reales del estudio.
+export const servicios: Servicio[] = [
+  { id: 'limpieza-profunda', categoria: 'faciales', nombre: 'Limpieza facial profunda', detalle: 'Extracción, exfoliación y máscara según tu piel', duracion: 75, precio: 24500 },
+  { id: 'hidratacion', categoria: 'faciales', nombre: 'Hidratación con ácido hialurónico', detalle: 'Ritual de hidratación intensiva y masaje', duracion: 60, precio: 21800 },
+  { id: 'dermaplaning', categoria: 'faciales', nombre: 'Dermaplaning', detalle: 'Renovación celular y piel más luminosa', duracion: 45, precio: 18900 },
+
+  { id: 'semipermanente', categoria: 'unas', nombre: 'Esmaltado semipermanente', detalle: 'Manos, con preparación de cutículas', duracion: 60, precio: 12600 },
+  { id: 'esculpidas', categoria: 'unas', nombre: 'Uñas esculpidas', detalle: 'Construcción completa en gel', duracion: 90, precio: 18400 },
+  { id: 'kapping', categoria: 'unas', nombre: 'Kapping gel', detalle: 'Refuerzo sobre la uña natural', duracion: 75, precio: 15200 },
+  { id: 'pedicura', categoria: 'unas', nombre: 'Pedicura spa', detalle: 'Baño, exfoliación, limado y esmaltado', duracion: 60, precio: 14700 },
+  { id: 'nail-art', categoria: 'unas', nombre: 'Nail art', detalle: 'Diseño personalizado, se suma a tu servicio', duracion: 30, precio: 3200, desde: true },
+
+  { id: 'perfilado', categoria: 'cejas', nombre: 'Perfilado de cejas', detalle: 'Diseño según tu rostro, con pinza o hilo', duracion: 30, precio: 7800 },
+  { id: 'laminado', categoria: 'cejas', nombre: 'Laminado de cejas', detalle: 'Incluye perfilado y nutrición', duracion: 45, precio: 13900 },
+  { id: 'lifting', categoria: 'cejas', nombre: 'Lifting de pestañas', detalle: 'Curvatura natural que dura de 6 a 8 semanas', duracion: 60, precio: 15600 },
+
+  { id: 'cara', categoria: 'depilacion', nombre: 'Rostro completo', detalle: 'Bozo, mentón y patillas', duracion: 30, precio: 6900 },
+  { id: 'piernas', categoria: 'depilacion', nombre: 'Piernas completas', detalle: 'Cera tibia descartable', duracion: 45, precio: 11300 },
+  { id: 'combo', categoria: 'depilacion', nombre: 'Combo piernas, axilas y cavado', detalle: 'La combinación más pedida', duracion: 60, precio: 17800 },
+]
+
+// Horario de atención. 0 = domingo … 6 = sábado. null = cerrado.
+export const horarios: Record<number, { abre: string; cierra: string } | null> = {
+  0: null,
+  1: { abre: '10:00', cierra: '20:00' },
+  2: { abre: '10:00', cierra: '20:00' },
+  3: { abre: '10:00', cierra: '20:00' },
+  4: { abre: '10:00', cierra: '20:00' },
+  5: { abre: '10:00', cierra: '20:00' },
+  6: { abre: '10:00', cierra: '15:00' },
+}
+
+export const DIAS_RESERVABLES = 45
+export const PASO_MINUTOS = 30
+
+export const faqs = [
+  { p: '¿Con cuánta anticipación tengo que reservar?', r: 'Podés reservar hasta 45 días antes. Los turnos del mismo día se muestran mientras haya al menos una hora de margen.' },
+  { p: '¿Cómo cancelo o cambio un turno?', r: 'Desde "Mis turnos" podés cancelarlo en un toque. Si querés otro horario, cancelalo y reservá de nuevo; te pedimos hacerlo con 24 horas de anticipación.' },
+  { p: '¿Qué medios de pago aceptan?', r: 'Efectivo, transferencia y tarjetas de débito o crédito en el local.' },
+  { p: '¿Tengo que llegar antes?', r: 'Con 5 minutos alcanza. Si es tu primer tratamiento facial, llegá 10 minutos antes para completar tu ficha.' },
+]
+
+export const precio = (n: number) =>
+  new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n)
+
+export const duracionTxt = (m: number) => {
+  const h = Math.floor(m / 60)
+  const r = m % 60
+  if (!h) return `${r} min`
+  return r ? `${h} h ${r} min` : `${h} h`
+}
