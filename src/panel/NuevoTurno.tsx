@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, Clock, Moon, Sun, SunHorizon } from '@phosphor-icons/react'
-import { categorias, duracionTxt, precio, tonoDe, type Profesional } from '../data'
+import { categorias, duracionTxt, horarios, precio, tonoDe, type Profesional } from '../data'
+import { CalendarioMes, type InfoDia } from '../components/CalendarioMes'
 import { desdeIso, fechaLarga, horariosLibres, isoLocal, sumarDias, useAgenda, type SesionPanel } from '../agenda'
 import { Panel } from './Admin'
 
@@ -9,9 +10,11 @@ import { Panel } from './Admin'
    La dueña y recepción lo cargan para cualquier profesional; una profesional, solo en su agenda. */
 
 const EASE = [0.16, 1, 0.3, 1] as const
+// el estudio puede agendar más lejos que la web (seguimientos, eventos, novias)
+const DIAS_PANEL = 120
 
 export function NuevoTurno({ sesion, fechaInicial, onCerrar, onListo }: { sesion: SesionPanel; fechaInicial: string; onCerrar: () => void; onListo: (fecha: string) => void }) {
-  const { activos, servicios, agregar } = useAgenda()
+  const { activos, servicios, agregar, turnos } = useAgenda()
   const soloYo = sesion.rol === 'profesional'
   const equipo = soloYo ? activos.filter((p) => p.id === sesion.profId) : activos
   const [profId, setProfId] = useState<string | null>(soloYo ? sesion.profId ?? null : equipo.length === 1 ? equipo[0].id : null)
@@ -29,7 +32,17 @@ export function NuevoTurno({ sesion, fechaInicial, onCerrar, onListo }: { sesion
 
   // para cargar a mano se aceptan horarios desde ahora mismo (la web pide una hora de margen)
   const libres = servicio && prof ? horariosLibres(fecha, servicio, prof.id, new Date(Date.now() - 60 * 60000)) : []
-  const dias = Array.from({ length: 14 }, (_, i) => sumarDias(hoy, i))
+  const hasta = sumarDias(hoy, DIAS_PANEL)
+  const info = useCallback(
+    (iso: string): InfoDia => {
+      const dia = desdeIso(iso).getDay()
+      if (!horarios[dia] || (prof && !prof.dias.includes(dia))) return null
+      if (!prof || !servicio) return { libres: 99 }
+      return { libres: horariosLibres(iso, servicio, prof.id, new Date(Date.now() - 60 * 60000)).length }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [prof?.id, servicio?.id, turnos],
+  )
   const errNombre = nombre.trim().length < 2 ? 'Escribí el nombre de la clienta.' : null
   const dig = tel.replace(/\D/g, '')
   const errTel = dig && (dig.length < 8 || dig.length > 13) ? 'Revisá el número: entre 8 y 13 dígitos.' : null
@@ -101,26 +114,8 @@ export function NuevoTurno({ sesion, fechaInicial, onCerrar, onListo }: { sesion
 
         {/* 3. cuándo */}
         <Bloque n={soloYo ? 2 : 3} titulo="Cuándo">
-          <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 pb-1 sm:-mx-6 sm:px-6">
-            {dias.map((d) => {
-              const on = fecha === d
-              const date = desdeIso(d)
-              return (
-                <button
-                  key={d}
-                  type="button"
-                  aria-pressed={on}
-                  aria-label={fechaLarga(d)}
-                  onClick={() => { setFecha(d); setHora(null) }}
-                  className={`relative flex w-[54px] shrink-0 flex-col items-center rounded-xl border py-2 ${on ? 'border-verde text-papel' : 'border-linea bg-papel'}`}
-                >
-                  {on && <motion.span layoutId="nt-dia" className="absolute inset-0 rounded-xl bg-verde" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
-                  <span className="relative text-[10px] uppercase tracking-wider opacity-80">{d === hoy ? 'hoy' : new Intl.DateTimeFormat('es-AR', { weekday: 'short' }).format(date).replace('.', '')}</span>
-                  <span className="relative font-serif text-[22px] leading-tight">{date.getDate()}</span>
-                </button>
-              )
-            })}
-          </div>
+          <CalendarioMes desde={hoy} hasta={hasta} valor={fecha} onElegir={(d) => { setFecha(d); setHora(null) }} info={info} compacto />
+          <p className="mt-3 font-serif text-[20px] first-letter:uppercase">{fechaLarga(fecha)}</p>
           {!prof || !servicio ? (
             <p className="mt-3 text-[14px] text-gris">Elegí profesional y servicio para ver los horarios libres.</p>
           ) : libres.length === 0 ? (

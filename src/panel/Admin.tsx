@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion, useDragControls } from 'motion/react'
 import {
-  CalendarBlank, CashRegister, Check, Copy, SignOut, CaretLeft, CaretRight, Camera, Phone, Plus, Sparkle, UsersThree, X,
+  CalendarBlank, CashRegister, Check, Copy, Globe, SignOut, CaretLeft, CaretRight, Camera, Phone, Plus, Sparkle, UsersThree, X,
 } from '@phosphor-icons/react'
 import { categorias, COMISION_POR_DEFECTO, duracionTxt, img, fotoDeCategoria, horarios, precio, servicios, type CategoriaId, type Profesional } from '../data'
-import { type SesionPanel, emailEnUso, hashClave, aHora, aMin, duracionDe, fechaLarga, isoLocal, nuevoId, ocupacion, sumarDias, useAgenda, type Turno } from '../agenda'
+import { type SesionPanel, emailEnUso, hashClave, aHora, aMin, duracionDe, fechaLarga, isoLocal, nuevoId, sumarDias, useAgenda, type Turno } from '../agenda'
 import { Isotipo } from '../components/Marca'
 import { Contador } from '../components/Vida'
 import { Caja } from './Caja'
 import { Servicios } from './Servicios'
 import { NuevoTurno } from './NuevoTurno'
+import { EquipoDelDia, TiraSemana, tonoTurno } from './AgendaVisual'
 
 /* Panel del estudio: agenda del día por profesional, disponibilidad semanal y ABM del equipo.
    En producción va detrás de Supabase Auth (ver docs/stack-recomendado.md). */
@@ -182,19 +183,9 @@ function Agenda({ sesion }: { sesion: Sesion }) {
         <Dato titulo="Próximo turno" valor={proximo ? `${proximo.hora} h` : '—'} detalle={proximo ? proximo.nombre : fecha === hoy ? 'No quedan turnos hoy' : 'Solo se muestra para hoy'} />
       </div>
 
-      {!celular && <Semana desde={fecha} onDia={setFecha} soloId={esDuena ? null : sesion.profId ?? null} />}
+      <TiraSemana fecha={fecha} onDia={setFecha} ids={filtro ? [filtro] : activos.map((p) => p.id)} />
 
-      {/* Filtro por profesional */}
-      {trabajan.length > 1 && (
-        <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:px-0">
-          <Chip activo={!filtro} onClick={() => setFiltro(null)}>Todo el equipo</Chip>
-          {trabajan.map((p) => (
-            <Chip key={p.id} activo={filtro === p.id} onClick={() => setFiltro(filtro === p.id ? null : p.id)}>
-              <img src={p.foto} alt="" className="h-5 w-5 rounded-full object-cover" /> {p.nombre}
-            </Chip>
-          ))}
-        </div>
-      )}
+      {h && <EquipoDelDia fecha={fecha} profesionales={activos} turnos={delDia} filtro={filtro} onFiltro={setFiltro} onDia={setFecha} />}
 
       {/* Grilla del día */}
       {!h ? (
@@ -209,8 +200,6 @@ function Agenda({ sesion }: { sesion: Sesion }) {
         )
       )}
 
-      {/* en celular, primero los turnos del día y después la semana */}
-      {celular && <Semana desde={fecha} onDia={setFecha} soloId={esDuena ? null : sesion.profId ?? null} />}
 
       <AnimatePresence>
         {cargando && (
@@ -259,7 +248,8 @@ function ListaDia({ turnos, hoy, onAbrir }: { turnos: Turno[]; hoy: boolean; onA
           <motion.li key={t.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 10) * 0.03 }}>
             <button
               onClick={() => onAbrir(t)}
-              className={`grid w-full grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border bg-papel px-3 py-3 text-left active:scale-[0.99] ${enCurso ? 'border-verde' : 'border-linea'} ${pasado ? 'opacity-60' : ''}`}
+              className={`grid w-full grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-l-[3px] bg-papel px-3 py-3 text-left active:scale-[0.99] ${enCurso ? 'border-verde' : 'border-linea'} ${pasado ? 'opacity-60' : ''}`}
+              style={{ borderLeftColor: tonoTurno(t).acento }}
             >
               <span className="leading-tight">
                 <span className="block font-serif text-[22px] tabular-nums">{t.hora}</span>
@@ -317,73 +307,6 @@ export function Vacio({ texto }: { texto: string }) {
   return <p className="rounded-xl border border-dashed border-linea p-10 text-center text-gris">{texto}</p>
 }
 
-/** Disponibilidad de la semana: ocupación por profesional y día. */
-function Semana({ desde, onDia, soloId }: { desde: string; onDia: (f: string) => void; soloId: string | null }) {
-  const { activos: todas, turnos } = useAgenda()
-  const activos = soloId ? todas.filter((p) => p.id === soloId) : todas
-  // la semana arranca el lunes de la fecha elegida
-  const lunes = sumarDias(desde, -((desdeDia(desde) + 6) % 7))
-  const dias = Array.from({ length: 7 }, (_, i) => sumarDias(lunes, i))
-  void turnos // re-render al cambiar la agenda
-  return (
-    <section className="overflow-hidden rounded-xl border border-linea bg-papel">
-      <div className="flex items-center justify-between border-b border-linea px-4 py-3">
-        <p className="font-medium">Disponibilidad de la semana</p>
-        <p className="hidden text-[13px] text-gris sm:block">Cuánto de su jornada tiene ocupada cada profesional</p>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[640px] text-[14px]">
-          <thead>
-            <tr className="text-gris">
-              <th className="w-[180px] px-4 py-2 text-left font-normal">Profesional</th>
-              {dias.map((d) => (
-                <th key={d} className="px-1 py-2 font-normal">
-                  <button onClick={() => onDia(d)} className={`w-full rounded-md py-1 ${d === desde ? 'bg-salvia text-salvia-tx' : 'hover:bg-hueso'}`}>
-                    {DIAS_CORTOS[desdeDia(d)]} {Number(d.slice(8))}
-                  </button>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {activos.map((p) => (
-              <tr key={p.id} className="border-t border-linea">
-                <td className="px-4 py-2.5">
-                  <span className="flex items-center gap-2">
-                    <img src={p.foto} alt="" className="h-7 w-7 rounded-full object-cover" />
-                    {p.nombre}
-                  </span>
-                </td>
-                {dias.map((d) => {
-                  const o = ocupacion(p.id, d)
-                  if (d < isoLocal(new Date()))
-                    return (
-                      <td key={d} className="px-1 py-2.5 text-center text-[12px] text-[#c4bdb1]">Pasado</td>
-                    )
-                  return (
-                    <td key={d} className="px-1 py-2.5">
-                      {o === null ? (
-                        <span className="block text-center text-[12px] text-[#c4bdb1]">No trabaja</span>
-                      ) : (
-                        <button onClick={() => onDia(d)} className="block w-full px-1" aria-label={`${p.nombre}, ${fechaLarga(d)}: ${Math.round(o * 100)}% ocupado`}>
-                          <span className="block h-2 overflow-hidden rounded-full bg-hueso">
-                            <span className={`block h-full rounded-full ${o > 0.75 ? 'bg-madera' : 'bg-verde'}`} style={{ width: `${Math.max(4, o * 100)}%` }} />
-                          </span>
-                          <span className="mt-1 block text-center text-[12px] tabular-nums text-gris">{Math.round(o * 100)}%</span>
-                        </button>
-                      )}
-                    </td>
-                  )
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  )
-}
-
 function GrillaDia({
   fecha, abre, cierra, columnas, turnos, onAbrir,
 }: { fecha: string; abre: number; cierra: number; columnas: Profesional[]; turnos: Turno[]; onAbrir: (t: Turno) => void }) {
@@ -392,94 +315,83 @@ function GrillaDia({
   const ahora = new Date()
   const minAhora = ahora.getHours() * 60 + ahora.getMinutes()
   const verAhora = fecha === isoLocal(ahora) && minAhora >= abre && minAhora <= cierra
-  const ref = useRef<HTMLDivElement>(null)
-  // al cambiar de día: hoy va a la hora actual; otro día, al primer turno
-  const primero = turnos.length ? Math.min(...turnos.map((t) => aMin(t.hora))) : abre
-  useEffect(() => {
-    if (!ref.current) return
-    const objetivo = verAhora ? minAhora : primero
-    ref.current.scrollTo({ top: Math.max(0, ((objetivo - abre) / 30) * ALTO_30 - 100), behavior: 'smooth' })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fecha])
+  const plantilla = `56px repeat(${columnas.length}, minmax(0, 1fr))`
 
   return (
-    <section className="overflow-hidden rounded-xl border border-linea bg-papel">
-      <div className="overflow-x-auto">
-        <div style={{ minWidth: 64 + columnas.length * 200 }}>
-          {/* cabecera de columnas */}
-          <div className="sticky top-0 z-10 grid border-b border-linea bg-papel" style={{ gridTemplateColumns: `64px repeat(${columnas.length}, minmax(200px, 1fr))` }}>
-            <span />
-            {columnas.map((p) => {
-              const n = turnos.filter((t) => t.profesionalId === p.id).length
-              return (
-                <div key={p.id} className="flex items-center gap-3 border-l border-linea px-3 py-3">
-                  <img src={p.foto} alt="" className="arco h-10 w-8 object-cover" />
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">{p.nombre}</p>
-                    <p className="truncate text-[12px] text-gris">{n} {n === 1 ? 'turno' : 'turnos'} · {p.rol}</p>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-          {/* cuerpo */}
-          <div ref={ref} className="max-h-[70dvh] overflow-y-auto">
-            <div className="relative grid" style={{ gridTemplateColumns: `64px repeat(${columnas.length}, minmax(200px, 1fr))`, height: alto }}>
-              {/* horas */}
-              <div className="relative">
-                {Array.from({ length: filas }, (_, i) => (
-                  <span key={i} className="absolute right-2 -translate-y-1/2 text-[12px] tabular-nums text-gris" style={{ top: i * ALTO_30 }}>
-                    {i % 2 === 0 && i > 0 ? aHora(abre + i * 30) : ''}
-                  </span>
-                ))}
+    <section className="overflow-clip rounded-2xl border border-linea bg-papel">
+      {/* cabecera de columnas: queda pegada debajo del encabezado mientras bajás */}
+      <div className="sticky top-16 z-10 grid border-b border-linea bg-papel/95 backdrop-blur" style={{ gridTemplateColumns: plantilla }}>
+        <span />
+        {columnas.map((p) => {
+          const n = turnos.filter((t) => t.profesionalId === p.id).length
+          return (
+            <div key={p.id} className="flex min-w-0 items-center gap-3 border-l border-linea px-3 py-3">
+              <img src={p.foto} alt="" className="arco h-11 w-9 shrink-0 object-cover" />
+              <div className="min-w-0">
+                <p className="truncate font-medium">{p.nombre}</p>
+                <p className="truncate text-[12px] text-gris">{n} {n === 1 ? 'turno' : 'turnos'}</p>
               </div>
-              {columnas.map((p) => (
-                <div key={p.id} className="relative border-l border-linea">
-                  {Array.from({ length: filas }, (_, i) => (
-                    <span key={i} className={`absolute inset-x-0 border-t ${i % 2 === 0 ? 'border-linea' : 'border-linea/50 border-dashed'}`} style={{ top: i * ALTO_30 }} />
-                  ))}
-                  {turnos
-                    .filter((t) => t.profesionalId === p.id)
-                    .map((t) => {
-                      const s = servicios.find((x) => x.id === t.servicioId)
-                      const ini = aMin(t.hora)
-                      const dur = duracionDe(t)
-                      const pasado = fecha < isoLocal(ahora) || (fecha === isoLocal(ahora) && ini + dur < minAhora)
-                      return (
-                        <motion.button
-                          key={t.id}
-                          layout
-                          initial={{ opacity: 0, scale: 0.97 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          whileHover={{ y: -1 }}
-                          onClick={() => onAbrir(t)}
-                          className={`absolute inset-x-1.5 overflow-hidden rounded-lg border px-2.5 py-1.5 text-left text-[13px] leading-tight ${
-                            t.origen === 'web' ? 'border-dorado bg-[#f6eedd]' : 'border-salvia-tx/20 bg-salvia'
-                          } ${pasado ? 'opacity-55' : ''}`}
-                          style={{ top: ((ini - abre) / 30) * ALTO_30 + 2, height: (dur / 30) * ALTO_30 - 4 }}
-                        >
-                          <span className="block truncate font-medium">{t.nombre}</span>
-                          <span className="block truncate text-gris">{t.hora} · {s?.nombre}</span>
-                          {t.origen === 'web' && dur >= 60 && <span className="mt-1 inline-block rounded-full bg-papel px-1.5 text-[11px] text-madera">Reserva web</span>}
-                        </motion.button>
-                      )
-                    })}
-                </div>
-              ))}
-              {verAhora && (
-                <div className="pointer-events-none absolute left-[56px] right-0 z-[5] flex items-center" style={{ top: ((minAhora - abre) / 30) * ALTO_30 }}>
-                  <span className="h-2 w-2 rounded-full bg-rojo" />
-                  <span className="h-px flex-1 bg-rojo/70" />
-                </div>
-              )}
             </div>
-          </div>
-        </div>
+          )
+        })}
       </div>
-      <div className="flex flex-wrap gap-4 border-t border-linea px-4 py-3 text-[12px] text-gris">
-        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded border border-salvia-tx/20 bg-salvia" /> Turno</span>
-        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded border border-dorado bg-[#f6eedd]" /> Reservado desde la web en este dispositivo</span>
-        <span className="flex items-center gap-1.5"><span className="h-px w-4 bg-rojo" /> Ahora</span>
+      <div className="relative grid" style={{ gridTemplateColumns: plantilla, height: alto }}>
+        {/* horas */}
+        <div className="relative">
+          {Array.from({ length: filas }, (_, i) => (
+            <span key={i} className="absolute right-2.5 -translate-y-1/2 font-serif text-[15px] tabular-nums text-gris" style={{ top: i * ALTO_30 }}>
+              {i % 2 === 0 && i > 0 ? aHora(abre + i * 30) : ''}
+            </span>
+          ))}
+        </div>
+        {columnas.map((p, ci) => (
+          <div key={p.id} className="relative border-l border-linea">
+            {Array.from({ length: filas }, (_, i) => (
+              <span key={i} className={`absolute inset-x-0 border-t ${i % 2 === 0 ? 'border-linea' : 'border-linea/40'}`} style={{ top: i * ALTO_30 }} />
+            ))}
+            {turnos
+              .filter((t) => t.profesionalId === p.id)
+              .map((t, ti) => {
+                const s = servicios.find((x) => x.id === t.servicioId)
+                const tono = tonoTurno(t)
+                const ini = aMin(t.hora)
+                const dur = duracionDe(t)
+                const pasado = fecha < isoLocal(ahora) || (fecha === isoLocal(ahora) && ini + dur < minAhora)
+                const enCurso = fecha === isoLocal(ahora) && ini <= minAhora && minAhora < ini + dur
+                const corto = dur <= 30
+                return (
+                  <motion.button
+                    key={t.id}
+                    layout
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: pasado ? 0.5 : 1, y: 0 }}
+                    transition={{ delay: ci * 0.04 + ti * 0.03, duration: 0.45, ease: EASE }}
+                    whileHover={{ y: -2, boxShadow: '0 12px 26px -16px rgba(35,41,31,0.45)' }}
+                    onClick={() => onAbrir(t)}
+                    className={`absolute inset-x-1.5 flex flex-col overflow-hidden rounded-xl border-l-[3px] text-left leading-tight ${corto ? 'justify-center px-2.5' : 'px-3 py-2'} ${enCurso ? 'ring-2 ring-verde/60' : ''}`}
+                    style={{ top: ((ini - abre) / 30) * ALTO_30 + 2, height: (dur / 30) * ALTO_30 - 4, background: tono.fondo, borderColor: tono.acento, color: tono.tinta }}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <span className="truncate text-[13px] font-medium text-tinta">{t.nombre}</span>
+                      {t.origen === 'web' && <Globe size={12} weight="bold" className="shrink-0 opacity-70" aria-label="Reservó desde la web" />}
+                    </span>
+                    <span className="truncate text-[12px]">{corto ? t.hora : `${t.hora} – ${aHora(ini + dur)}`} · {s?.nombre}</span>
+                    {!corto && dur >= 60 && t.cobro && <span className="mt-auto inline-block w-fit rounded-full bg-papel/70 px-1.5 py-0.5 text-[11px]">Cobrado</span>}
+                  </motion.button>
+                )
+              })}
+          </div>
+        ))}
+        {verAhora && (
+          <div className="pointer-events-none absolute left-[48px] right-0 z-[5] flex items-center" style={{ top: ((minAhora - abre) / 30) * ALTO_30 }}>
+            <span className="rounded-full bg-rojo px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-papel">{aHora(minAhora)}</span>
+            <span className="h-px flex-1 bg-rojo/70" />
+          </div>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-linea px-4 py-3 text-[12px] text-gris">
+        <span>El color de cada turno es el de su categoría.</span>
+        <span className="flex items-center gap-1.5"><Globe size={12} weight="bold" /> Reservó desde la web</span>
       </div>
     </section>
   )

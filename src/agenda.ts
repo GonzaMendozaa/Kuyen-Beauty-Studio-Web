@@ -504,8 +504,8 @@ export function resumenCaja(fecha: string, turnos: Turno[], personal: Profesiona
 /** Medio con el que se le paga a cada una (por defecto, efectivo). */
 export const medioDePago = (pagos: Record<string, Record<string, MedioPago>>, fecha: string, profId: string): MedioPago => pagos[fecha]?.[profId] ?? 'efectivo'
 
-/** Lo que queda para la dueña por medio de pago, después de pagarle al equipo. */
-export function quedaParaDuena(r: ReturnType<typeof resumenCaja>, fecha: string, pagos: Record<string, Record<string, MedioPago>>) {
+/** Ganancia neta del estudio por medio de pago: lo cobrado menos lo que se le paga al equipo. */
+export function gananciaNeta(r: ReturnType<typeof resumenCaja>, fecha: string, pagos: Record<string, Record<string, MedioPago>>) {
   const queda = new Map<MedioPago, number>(r.porMedio)
   let pagadoEf = 0
   let pagadoTr = 0

@@ -161,7 +161,7 @@ export const mediosPago: { id: MedioPago; nombre: string }[] = [
 
 export const COMISION_POR_DEFECTO = 40
 
-export const DIAS_RESERVABLES = 45
+export const DIAS_RESERVABLES = 60
 export const PASO_MINUTOS = 30
 
 export const faqs = [

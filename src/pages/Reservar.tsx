@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion, type PanInfo } from 'motion/react'
 import { ArrowLeft, ArrowRight, Check, Clock, Moon, Sun, SunHorizon, WhatsappLogo, X } from '@phosphor-icons/react'
 import { categorias, categoriasActivas, serviciosDe, tonoDe, duracionTxt, ESTUDIO, horarios, img, precio, servicios, type CategoriaId, type Profesional, type Servicio } from '../data'
 import {
-  asignarProfesional, desdeIso, diasReservables, fechaLarga, horariosLibres, isoLocal, profesionalesDe, useTurnos, type Turno,
+  asignarProfesional, desdeIso, sumarDias, diasReservables, fechaLarga, horariosLibres, isoLocal, profesionalesDe, useTurnos, type Turno,
 } from '../agenda'
 import { Isotipo } from '../components/Marca'
+import { CalendarioMes, type InfoDia } from '../components/CalendarioMes'
 
 /* Reserva tipo app: una decisión por pantalla, transiciones a pantalla completa,
    contexto de lo elegido siempre visible y botón fijo abajo con el total. */
@@ -545,30 +546,21 @@ function PasoCuando({
   onHora: (h: string) => void
   onSeguir: () => void
 }) {
-  const dias = useMemo(() => {
-    const { ini, fin } = diasReservables()
-    const arr: { iso: string; libres: number; cerrado: boolean }[] = []
-    for (const d = new Date(ini); d <= fin; d.setDate(d.getDate() + 1)) {
-      const iso = isoLocal(d)
-      const cerrado = !horarios[d.getDay()]
-      arr.push({ iso, cerrado, libres: cerrado ? 0 : horariosLibres(iso, servicio, profId).length })
-    }
-    return arr
-  }, [servicio, turnos, profId])
+  const { ini, fin } = diasReservables()
+  const desde = isoLocal(ini)
+  const hasta = isoLocal(fin)
+  const info = useCallback(
+    (iso: string): InfoDia => (horarios[desdeIso(iso).getDay()] ? { libres: horariosLibres(iso, servicio, profId).length } : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [servicio, turnos, profId],
+  )
 
   useEffect(() => {
-    if (!fecha || !dias.find((d) => d.iso === fecha && d.libres)) {
-      const p = dias.find((d) => d.libres)
-      if (p) onFecha(p.iso)
+    if (!fecha || !(info(fecha)?.libres)) {
+      for (let d = desde; d <= hasta; d = sumarDias(d, 1)) if (info(d)?.libres) { onFecha(d); break }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  const tira = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const el = tira.current?.querySelector('[aria-pressed="true"]') as HTMLElement | null
-    if (el && tira.current) tira.current.scrollTo({ left: el.offsetLeft - tira.current.clientWidth / 2 + el.clientWidth / 2, behavior: 'smooth' })
-  }, [fecha])
 
   const libres = fecha ? horariosLibres(fecha, servicio, profId) : []
   const tono = tonoDe(servicio.categoria)
@@ -577,37 +569,26 @@ function PasoCuando({
     ['Tarde', libres.filter((h) => h >= '13:00' && h < '18:00'), SunHorizon, '#f4e4dc'],
     ['Última hora', libres.filter((h) => h >= '18:00'), Moon, '#e6e9dd'],
   ]
-  const mesVisible = fecha ? new Intl.DateTimeFormat('es-AR', { month: 'long' }).format(desdeIso(fecha)) : ''
 
   return (
     <>
-      <Titulo sub="Los días con punto tienen lugar.">¿Cuándo venís?</Titulo>
-      <p className="relative px-5 pt-4 text-[12px] font-medium uppercase tracking-[0.14em] sm:px-8" style={{ color: tono.tinta }}>{mesVisible}</p>
-      <div ref={tira} className="no-scrollbar relative mt-2 flex gap-2 overflow-x-auto px-5 pb-1 sm:px-8" aria-label="Días">
-        {dias.map((d) => {
-          const date = desdeIso(d.iso)
-          const on = fecha === d.iso
-          const off = d.cerrado || !d.libres
-          return (
-            <button
-              key={d.iso}
-              disabled={off}
-              onClick={() => onFecha(d.iso)}
-              aria-pressed={on}
-              aria-label={`${fechaLarga(d.iso)}${off ? ', sin lugar' : `, ${d.libres} horarios`}`}
-              className={`relative flex w-[60px] shrink-0 flex-col items-center rounded-xl border py-2.5 transition-colors ${
-                on ? 'border-transparent text-papel' : off ? 'border-transparent text-[#c4bdb1]' : 'border-linea bg-papel'
-              }`}
-            >
-              {on && <motion.span layoutId="dia" className="absolute inset-0 rounded-xl" style={{ backgroundColor: tono.tinta }} transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
-              <span className="relative text-[11px] uppercase tracking-wider opacity-80">
-                {new Intl.DateTimeFormat('es-AR', { weekday: 'short' }).format(date).replace('.', '')}
-              </span>
-              <span className="relative font-serif text-[26px] leading-tight tabular-nums">{date.getDate()}</span>
-              <span className={`relative h-1 w-1 rounded-full ${!off && !on ? 'bg-salvia-tx/60' : 'bg-transparent'}`} />
-            </button>
-          )
-        })}
+      <Titulo sub="Elegí el día en el calendario. Podés reservar hasta dos meses antes.">¿Cuándo venís?</Titulo>
+      <div className="relative px-5 pt-5 sm:px-8">
+        <div className="rounded-2xl border border-linea bg-papel/80 p-3 sm:p-4">
+          <CalendarioMes
+            desde={desde}
+            hasta={hasta}
+            valor={fecha}
+            onElegir={(d) => {
+              onFecha(d)
+              // en el celular los horarios quedan abajo del calendario: los acercamos
+              setTimeout(() => document.getElementById('horarios-del-dia')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120)
+            }}
+            info={info}
+            color={tono.tinta}
+          />
+        </div>
+        {fecha && <p id="horarios-del-dia" className="mt-4 scroll-mt-24 font-serif text-[22px] first-letter:uppercase" style={{ color: tono.tinta }}>{fechaLarga(fecha)}</p>}
       </div>
 
       <div className="px-5 pb-4 sm:px-8">

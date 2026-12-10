@@ -5,7 +5,7 @@ import {
 } from '@phosphor-icons/react'
 import { categorias, mediosPago, precio, servicios, type MedioPago } from '../data'
 import {
-  desdeIso, fechaLarga, historialCaja, isoLocal, medioDePago, quedaParaDuena, resumenCaja, sumarDias, totalCobro, useAgenda, type Extra, type Turno,
+  desdeIso, fechaLarga, historialCaja, isoLocal, medioDePago, gananciaNeta, resumenCaja, sumarDias, totalCobro, useAgenda, type Extra, type Turno,
 } from '../agenda'
 import { Chip, Dato, Panel, Vacio } from './Admin'
 import { Contador } from '../components/Vida'
@@ -109,7 +109,7 @@ function CajaDia({ quien, fecha, setFecha, onHistorial }: { quien: string; fecha
           <Dato titulo="Por cobrar" valor={String(r.pendientes.length)} detalle={`${r.ausentes.length} ${r.ausentes.length === 1 ? "no vino" : "no vinieron"}`} />
           <Dato titulo="Comisiones" valor={precio(r.comisiones + r.propinas)} detalle="Incluye propinas" />
           <Dato titulo="Efectivo" valor={precio(r.porMedio.get('efectivo') ?? 0)} />
-          <Dato titulo="Neto del estudio" valor={precio(r.neto)} detalle="Cobrado menos comisiones" />
+          <Dato titulo="Ganancia neta" valor={precio(r.neto)} detalle="Cobrado menos lo del equipo" />
         </div>
       </div>
 
@@ -253,7 +253,7 @@ function Arqueo({ r, fecha: fechaArqueo, cerrado, contado, onContado }: { r: Res
   const diferencia = contado === undefined ? null : contado - esperado
   const [txt, setTxt] = useState(contado !== undefined ? String(contado) : '')
   const { editarTurno, pagos } = useAgenda()
-  const pagoEfEquipo = quedaParaDuena(r, fechaArqueo, pagos).pagadoEf
+  const pagoEfEquipo = gananciaNeta(r, fechaArqueo, pagos).pagadoEf
   const transferencias = r.cobrados.filter((t) => t.cobro!.medio === 'transferencia').sort((a, b) => a.hora.localeCompare(b.hora))
   const verificadas = transferencias.filter((t) => t.cobro!.verificado)
   const sinVerificar = transferencias.filter((t) => !t.cobro!.verificado).reduce((a, t) => a + totalCobro(t.cobro!) + t.cobro!.propina, 0)
@@ -407,7 +407,7 @@ function ResultadoArqueo({ diferencia }: { diferencia: number }) {
 
 function Liquidacion({ r, fecha, cerrado }: { r: Resumen; fecha: string; cerrado: boolean }) {
   const { pagos, elegirPago } = useAgenda()
-  const q = quedaParaDuena(r, fecha, pagos)
+  const q = gananciaNeta(r, fecha, pagos)
   const tarjetas = mediosPago.filter((m) => m.id !== 'otro' || q.queda.get('otro'))
   return (
     <section className="overflow-hidden rounded-xl border border-linea bg-papel">
@@ -474,13 +474,13 @@ function Liquidacion({ r, fecha, cerrado }: { r: Resumen; fecha: string; cerrado
             })}
           </ul>
 
-          {/* lo que le queda a la dueña, separado por medio */}
+          {/* ganancia neta del estudio, separada por medio */}
           <div className="border-t border-linea bg-hueso/60 p-4">
             <div className="flex items-baseline justify-between">
-              <p className="font-medium">Queda para la dueña</p>
+              <p className="font-medium">Ganancia neta del estudio</p>
               <p className="font-serif text-[24px] tabular-nums"><Contador valor={precio(q.total)} /></p>
             </div>
-            <p className="text-[12px] text-gris">Lo cobrado menos lo que se le paga al equipo.</p>
+            <p className="text-[12px] text-gris">Lo cobrado en el día menos lo que se le paga al equipo.</p>
             <div className={`mt-3 grid gap-2 ${tarjetas.length > 2 ? 'grid-cols-3' : 'grid-cols-2'}`}>
               {tarjetas.map((m) => {
                 const v = q.queda.get(m.id) ?? 0
@@ -671,7 +671,7 @@ function FormCobro({
 /* ======================= CIERRE EXITOSO ======================= */
 function CierreExitoso({ fecha, r, contadoCierre, onListo, onHistorial }: { fecha: string; r: Resumen; contadoCierre?: number; onListo: () => void; onHistorial: () => void }) {
   const { pagos } = useAgenda()
-  const q = quedaParaDuena(r, fecha, pagos)
+  const q = gananciaNeta(r, fecha, pagos)
   return (
     <motion.div
       role="dialog"
@@ -711,7 +711,7 @@ function CierreExitoso({ fecha, r, contadoCierre, onListo, onHistorial }: { fech
             )}
             <li className="flex justify-between px-4 py-2.5"><span className="text-papel/75">Comisiones y propinas</span><span className="tabular-nums">{precio(r.comisiones + r.propinas)}</span></li>
             <li className="px-4 py-2.5 font-medium">
-              <span className="flex justify-between"><span>Queda para la dueña</span><span className="tabular-nums">{precio(q.total)}</span></span>
+              <span className="flex justify-between"><span>Ganancia neta del estudio</span><span className="tabular-nums">{precio(q.total)}</span></span>
               <span className="mt-0.5 block text-right text-[12px] font-normal text-papel/75">
                 {precio(q.queda.get('efectivo') ?? 0)} efectivo · {precio(q.queda.get('transferencia') ?? 0)} transf.
               </span>
@@ -794,7 +794,7 @@ const textoResumen = (fecha: string, r: Resumen) =>
         ? `· ${l.profesional.nombre} (dueña): ${precio(l.facturado)} al estudio${l.propinas ? `, propinas ${precio(l.propinas)}` : ''}`
         : `· ${l.profesional.nombre}: ${precio(l.comision + l.propinas)} (${l.profesional.comision}% de ${precio(l.facturado)}${l.propinas ? ` + propinas ${precio(l.propinas)}` : ''})`,
     ),
-    `Neto estudio: ${precio(r.neto)}`,
+    `Ganancia neta del estudio: ${precio(r.neto)}`,
   ].join('\n')
 
 function BotonesExportar({ fecha, r, grande }: { fecha: string; r: Resumen; grande?: boolean }) {
@@ -874,7 +874,7 @@ function Historial({ onAbrir }: { onAbrir: (fecha: string) => void }) {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Dato titulo="Recaudado en el mes" valor={precio(total)} detalle={`${delMes.length} cajas cerradas`} />
         <Dato titulo="Comisiones" valor={precio(comisiones)} detalle="Incluye propinas" />
-        <Dato titulo="Neto del estudio" valor={precio(neto)} />
+        <Dato titulo="Ganancia neta" valor={precio(neto)} />
         <Dato titulo="Promedio por día" valor={precio(delMes.length ? Math.round(total / delMes.length) : 0)} detalle={`Efectivo ${precio(efectivo)} · Transf. ${precio(transf)}`} />
       </div>
 
@@ -906,7 +906,7 @@ function Historial({ onAbrir }: { onAbrir: (fecha: string) => void }) {
                     </span>
                     <span className="text-right">
                       <span className="block font-medium tabular-nums">{precio(d.total)}</span>
-                      <span className="block text-[12px] text-gris tabular-nums">neto {precio(d.neto)}</span>
+                      <span className="block text-[12px] text-gris tabular-nums">ganancia {precio(d.neto)}</span>
                     </span>
                   </button>
                 </motion.li>
