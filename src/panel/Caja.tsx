@@ -263,13 +263,18 @@ function Liquidacion({ r }: { r: Resumen }) {
               <span className="flex min-w-0 items-center gap-2.5">
                 <img src={l.profesional.foto} alt="" className="h-8 w-8 rounded-full object-cover" />
                 <span className="min-w-0">
-                  <span className="block truncate">{l.profesional.nombre}</span>
-                  <span className="block text-[12px] text-gris">{l.turnos} turnos · {l.profesional.comision}% de {precio(l.facturado)}</span>
+                  <span className="flex items-center gap-1.5 truncate">
+                    {l.profesional.nombre}
+                    {l.profesional.duena && <span className="rounded-full bg-dorado/20 px-1.5 py-px text-[11px] text-madera">Dueña</span>}
+                  </span>
+                  <span className="block text-[12px] text-gris">
+                    {l.profesional.duena ? `${l.turnos} ${l.turnos === 1 ? "turno" : "turnos"} · ${precio(l.facturado)} quedan en el estudio` : `${l.turnos} ${l.turnos === 1 ? "turno" : "turnos"} · ${l.profesional.comision}% de ${precio(l.facturado)}`}
+                  </span>
                 </span>
               </span>
               <span className="text-right tabular-nums">
-                <span className="block font-medium">{precio(l.comision + l.propinas)}</span>
-                {l.propinas > 0 && <span className="block text-[12px] text-gris">incl. {precio(l.propinas)} propina</span>}
+                <span className="block font-medium">{l.profesional.duena && !l.propinas ? 'Sin comisión' : precio(l.comision + l.propinas)}</span>
+                {l.propinas > 0 && <span className="block text-[12px] text-gris">{l.profesional.duena ? 'sus propinas' : `incl. ${precio(l.propinas)} propina`}</span>}
               </span>
             </li>
           ))}
@@ -494,7 +499,7 @@ function filasCsv(dias: { fecha: string; r: Resumen }[]) {
     for (const t of [...r.delDia].sort((a, b) => a.hora.localeCompare(b.hora))) {
       const l = r.liquidacion.find((x) => x.profesional.id === t.profesionalId)
       const c = t.cobro
-      const com = c && l ? Math.round((totalCobro(c) * (l.profesional.comision ?? 0)) / 100) : 0
+      const com = c && l && !l.profesional.duena ? Math.round((totalCobro(c) * (l.profesional.comision ?? 0)) / 100) : 0
       filas.push([
         fecha, t.hora, t.nombre, nombreServ(t.servicioId), l?.profesional.nombre ?? '',
         c ? 'Cobrado' : t.ausente ? 'No vino' : 'Sin cobrar', c ? nombreMedio(c.medio) : '',
@@ -545,7 +550,11 @@ const textoResumen = (fecha: string, r: Resumen) =>
     ...mediosPago.filter((m) => r.porMedio.get(m.id)).map((m) => `· ${m.nombre}: ${precio(r.porMedio.get(m.id)!)}`),
     `Turnos: ${r.cobrados.length} cobrados, ${r.ausentes.length} no vinieron`,
     'Liquidación:',
-    ...r.liquidacion.map((l) => `· ${l.profesional.nombre}: ${precio(l.comision + l.propinas)} (${l.profesional.comision}% de ${precio(l.facturado)}${l.propinas ? ` + propinas ${precio(l.propinas)}` : ''})`),
+    ...r.liquidacion.map((l) =>
+      l.profesional.duena
+        ? `· ${l.profesional.nombre} (dueña): ${precio(l.facturado)} al estudio${l.propinas ? `, propinas ${precio(l.propinas)}` : ''}`
+        : `· ${l.profesional.nombre}: ${precio(l.comision + l.propinas)} (${l.profesional.comision}% de ${precio(l.facturado)}${l.propinas ? ` + propinas ${precio(l.propinas)}` : ''})`,
+    ),
     `Neto estudio: ${precio(r.neto)}`,
   ].join('\n')
 

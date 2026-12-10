@@ -56,7 +56,7 @@ export function Admin({ sesion, onSalir }: { sesion: Sesion; onSalir: () => void
           <div className="flex items-center gap-3">
             <div className="hidden text-right leading-tight sm:block">
               <p className="text-[14px] font-medium">{sesion.nombre}</p>
-              <p className="text-[12px] text-gris">{esDuena ? 'Administradora' : 'Profesional'}</p>
+              <p className="text-[12px] text-gris">{esDuena ? (sesion.profId ? 'Dueña' : 'Administración') : 'Profesional'}</p>
             </div>
             <button onClick={onSalir} className="flex min-h-[40px] items-center gap-1.5 rounded-md px-2 text-[14px] text-gris hover:text-tinta" aria-label="Cerrar sesión">
               <SignOut size={18} weight="bold" /> <span className="hidden md:inline">Salir</span>
@@ -591,7 +591,10 @@ function Equipo() {
                 >
                   <img src={p.foto} alt="" className={`arco h-28 w-22 shrink-0 object-cover ${p.activo ? '' : 'grayscale'}`} />
                   <div className="flex min-w-0 flex-1 flex-col">
-                    <p className="font-serif text-[26px] leading-tight">{p.nombre}</p>
+                    <p className="flex items-center gap-2 font-serif text-[26px] leading-tight">
+                      {p.nombre}
+                      {p.duena && <span className="rounded-full bg-dorado/20 px-2 py-0.5 font-sans text-[11px] text-madera">Dueña</span>}
+                    </p>
                     <p className="text-[14px] text-gris">{p.rol}</p>
                     <div className="mt-2 flex flex-wrap gap-1">
                       {p.categorias.map((c) => (
@@ -601,7 +604,7 @@ function Equipo() {
                     <p className="mt-2 text-[13px] text-gris">
                       {[1, 2, 3, 4, 5, 6, 0].filter((d) => p.dias.includes(d)).map((d) => DIAS_CORTOS[d]).join(' · ') || 'Sin días asignados'}
                     </p>
-                    <p className="text-[13px] text-gris">{proximos} turnos próximos · comisión {p.comision ?? 40}%</p>
+                    <p className="text-[13px] text-gris">{proximos} turnos próximos · {p.duena ? 'administra el local, sin comisión' : `comisión ${p.comision ?? 40}%`}</p>
                     <p className="truncate text-[13px] text-gris">{p.email ? `Acceso: ${p.email}` : 'Sin acceso al panel'}</p>
                     <div className="mt-auto flex gap-4 pt-3 text-[14px]">
                       <button className="min-h-[40px] font-medium text-verde hover:underline" onClick={() => setEditando(p)}>Editar</button>
@@ -694,7 +697,7 @@ function FormProfesional({ inicial, onCerrar, onCredenciales }: { inicial: Profe
     nombre: p.nombre.trim().length < 2 ? 'Escribí el nombre.' : null,
     categorias: p.categorias.length === 0 ? 'Elegí al menos un tipo de servicio.' : null,
     dias: p.dias.length === 0 ? 'Elegí al menos un día.' : null,
-    comision: p.comision === undefined || p.comision < 0 || p.comision > 100 || Number.isNaN(p.comision) ? 'Entre 0 y 100.' : null,
+    comision: p.duena ? null : p.comision === undefined || p.comision < 0 || p.comision > 100 || Number.isNaN(p.comision) ? 'Entre 0 y 100.' : null,
   }
   // alta: el usuario se arma con el nombre y la contraseña se genera sola
   const [clave, setClave] = useState(() => (inicial ? '' : generarClave()))
@@ -821,6 +824,23 @@ function FormProfesional({ inicial, onCerrar, onCredenciales }: { inicial: Profe
           </p>
         </fieldset>
 
+        {/* la dueña trabaja a la par del equipo, pero administra el local y cierra la caja */}
+        <label className={`flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${p.duena ? 'border-dorado bg-dorado/10' : 'border-linea'}`}>
+          <input
+            type="checkbox"
+            className="mt-0.5 h-5 w-5 shrink-0 accent-[#34432f]"
+            checked={!!p.duena}
+            onChange={(e) => setP({ ...p, duena: e.target.checked, comision: e.target.checked ? 0 : p.comision || 40 })}
+          />
+          <span>
+            <span className="block text-[14px] font-medium">Es la dueña del estudio</span>
+            <span className="block text-[13px] text-gris">
+              Atiende como el resto del equipo y además administra: entra a Caja, Servicios y Equipo, y cierra la caja. Lo que cobra no lleva comisión, queda en el estudio.
+            </span>
+          </span>
+        </label>
+
+        {!p.duena && (
         <div className="grid gap-2">
           <label htmlFor="p-comision" className="text-[14px] font-medium">Comisión</label>
           <div className="flex items-center gap-3">
@@ -838,6 +858,7 @@ function FormProfesional({ inicial, onCerrar, onCredenciales }: { inicial: Profe
             {tocado && errores.comision ? errores.comision : 'Se usa en el cierre de caja. Las propinas van enteras a la profesional.'}
           </p>
         </div>
+        )}
 
         <fieldset className="grid gap-2">
           <legend className="mb-2 text-[14px] font-medium">Días que trabaja</legend>

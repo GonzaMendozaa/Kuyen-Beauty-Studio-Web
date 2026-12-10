@@ -118,9 +118,15 @@ const normalizarTurno = (t: Turno): Turno =>
     ? { ...t, cobro: { ...t.cobro, extras: t.cobro.extras ?? [], medio: (['efectivo', 'transferencia'].includes(t.cobro.medio) ? t.cobro.medio : 'otro') as MedioPago } }
     : t
 
+// datos guardados antes de que existiera la marca de dueña: se suma la dueña de ejemplo una sola vez
+function conDuenaDemo(l: Profesional[]) {
+  if (l.some((p) => p.duena || p.id === 'carolina')) return l
+  return [profesionalesIniciales.find((p) => p.id === 'carolina')!, ...l]
+}
+
 let estado: Estado = {
   turnos: leer<Turno[]>(K_TURNOS, []).map(normalizarTurno),
-  personal: leer<Profesional[]>(K_PERSONAL, profesionalesIniciales).map((p) => ({
+  personal: conDuenaDemo(leer<Profesional[]>(K_PERSONAL, profesionalesIniciales)).map((p) => ({
     ...p,
     dias: p.dias ?? [1, 2, 3, 4, 5, 6],
     activo: p.activo ?? true,
@@ -240,14 +246,15 @@ export async function ingresar(email: string, clave: string): Promise<SesionPane
   const p = estado.personal.find((x) => x.email && normalizarEmail(x.email) === e)
   if (!p || p.claveHash !== h) return { error: 'El email o la contraseña no son correctos.' }
   if (!p.activo) return { error: 'Tu cuenta está dada de baja. Hablá con la administración del estudio.' }
-  return { rol: 'profesional', nombre: p.nombre, email: e, profId: p.id }
+  // la dueña entra con su propia cuenta y ve todo el panel; también tiene su agenda
+  return { rol: p.duena ? 'duena' : 'profesional', nombre: p.nombre, email: e, profId: p.id }
 }
 
 /** Revisa que una sesión guardada siga siendo válida (por ejemplo, que la profesional no haya sido dada de baja). */
 export function sesionVigente(s: SesionPanel) {
-  if (s.rol === 'duena') return s.email === cuentaAdminInicial.email
+  if (s.rol === 'duena' && !s.profId) return s.email === cuentaAdminInicial.email
   const p = estado.personal.find((x) => x.id === s.profId)
-  return !!p && p.activo && !!p.email && normalizarEmail(p.email) === s.email
+  return !!p && p.activo && !!p.email && normalizarEmail(p.email) === s.email && !!p.duena === (s.rol === 'duena')
 }
 
 export const emailEnUso = (email: string, exceptoId?: string) => {
@@ -463,7 +470,8 @@ export function resumenCaja(fecha: string, turnos: Turno[], personal: Profesiona
         profesional: p,
         turnos: suyos.length,
         facturado,
-        comision: Math.round((facturado * (p.comision ?? COMISION_POR_DEFECTO)) / 100),
+        // la dueña no cobra comisión: lo suyo queda en el estudio
+        comision: p.duena ? 0 : Math.round((facturado * (p.comision ?? COMISION_POR_DEFECTO)) / 100),
         propinas: suyos.reduce((a, t) => a + t.cobro!.propina, 0),
       }
     })
