@@ -6,6 +6,7 @@ import {
 import { categorias, duracionTxt, fotoDeCategoria, horarios, precio, servicios, type CategoriaId, type Profesional } from '../data'
 import { type SesionPanel, emailEnUso, hashClave, aHora, aMin, duracionDe, fechaLarga, isoLocal, nuevoId, ocupacion, sumarDias, useAgenda, type Turno } from '../agenda'
 import { Isotipo } from '../components/Marca'
+import { Contador } from '../components/Vida'
 import { Caja } from './Caja'
 import { Servicios } from './Servicios'
 
@@ -56,7 +57,7 @@ export function Admin({ sesion, onSalir }: { sesion: Sesion; onSalir: () => void
           <div className="flex items-center gap-3">
             <div className="hidden text-right leading-tight sm:block">
               <p className="text-[14px] font-medium">{sesion.nombre}</p>
-              <p className="text-[12px] text-gris">{esDuena ? (sesion.profId ? 'Dueña' : 'Administración') : 'Profesional'}</p>
+              <p className="text-[12px] text-gris">{esDuena ? (sesion.profId ? 'Dueña' : 'Cuenta del estudio') : 'Profesional'}</p>
             </div>
             <button onClick={onSalir} className="flex min-h-[40px] items-center gap-1.5 rounded-md px-2 text-[14px] text-gris hover:text-tinta" aria-label="Cerrar sesión">
               <SignOut size={18} weight="bold" /> <span className="hidden md:inline">Salir</span>
@@ -241,11 +242,16 @@ const desdeDia = (iso: string) => {
 
 export function Dato({ titulo, valor, detalle }: { titulo: string; valor: string; detalle?: string }) {
   return (
-    <div className="rounded-xl border border-linea bg-papel p-4">
+    <motion.div
+      className="rounded-xl border border-linea bg-papel p-4 transition-shadow hover:shadow-[0_10px_30px_-18px_rgba(35,41,31,0.3)]"
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5, ease: EASE }}
+    >
       <p className="text-[13px] text-gris">{titulo}</p>
-      <p className="mt-1 font-serif text-[30px] leading-none">{valor}</p>
+      <p className="mt-1 font-serif text-[30px] leading-none"><Contador valor={valor} /></p>
       {detalle && <p className="mt-1.5 truncate text-[13px] text-gris">{detalle}</p>}
-    </div>
+    </motion.div>
   )
 }
 

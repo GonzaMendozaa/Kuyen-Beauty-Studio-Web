@@ -756,10 +756,22 @@ function Agendado() {
   return (
     <Capa>
       <div className="text-center">
-        <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.25, type: 'spring', stiffness: 220, damping: 14 }}
-          className="mx-auto grid h-20 w-20 place-items-center rounded-full bg-papel text-verde">
-          <Check size={36} weight="bold" />
-        </motion.div>
+        <div className="relative mx-auto h-20 w-20">
+          {/* ondas que se abren desde el check */}
+          {[0, 1, 2].map((i) => (
+            <motion.span
+              key={i}
+              className="absolute inset-0 rounded-full border border-[#cbb27f]"
+              initial={{ scale: 1, opacity: 0.7 }}
+              animate={{ scale: 2.6, opacity: 0 }}
+              transition={{ delay: 0.4 + i * 0.25, duration: 1.4, ease: EASE }}
+            />
+          ))}
+          <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.25, type: 'spring', stiffness: 220, damping: 14 }}
+            className="relative grid h-20 w-20 place-items-center rounded-full bg-papel text-verde">
+            <Check size={36} weight="bold" />
+          </motion.div>
+        </div>
         <motion.p initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.35, duration: 0.5, ease: EASE }}
           className="mt-6 px-6 font-serif text-[56px] italic leading-none sm:text-[72px]">
           ¡Turno agendado!

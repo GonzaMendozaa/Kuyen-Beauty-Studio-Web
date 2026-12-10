@@ -8,6 +8,7 @@ import {
   desdeIso, fechaLarga, historialCaja, isoLocal, resumenCaja, sumarDias, totalCobro, useAgenda, type Extra, type Turno,
 } from '../agenda'
 import { Chip, Dato, Panel, Vacio } from './Admin'
+import { Contador } from '../components/Vida'
 
 /* Caja: cobro en un toque (servicio reservado + extras), ausentes, cierre con animación,
    exportación a CSV y libro histórico por mes. */
@@ -92,9 +93,9 @@ function CajaDia({ quien, fecha, setFecha, onHistorial }: { quien: string; fecha
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)]">
         <div className="relative overflow-hidden rounded-xl bg-verde px-5 py-5 text-papel">
           <p className="text-[13px] text-papel/70">Total cobrado</p>
-          <motion.p key={r.total} initial={{ opacity: 0.4, y: 4 }} animate={{ opacity: 1, y: 0 }} className="font-serif text-[44px] leading-none tabular-nums">
-            {precio(r.total)}
-          </motion.p>
+          <p className="font-serif text-[44px] leading-none tabular-nums">
+            <Contador valor={precio(r.total)} />
+          </p>
           <p className="mt-2 text-[13px] text-papel/70">
             {r.extras ? `Incluye ${precio(r.extras)} de extras` : 'Sin extras'}{r.propinas ? ` · + ${precio(r.propinas)} propinas` : ''}
           </p>
@@ -104,7 +105,7 @@ function CajaDia({ quien, fecha, setFecha, onHistorial }: { quien: string; fecha
           <p className="mt-2 text-[12px] text-papel/70">{r.cobrados.length + r.ausentes.length} de {r.delDia.length} turnos registrados</p>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Dato titulo="Por cobrar" valor={String(r.pendientes.length)} detalle={`${r.ausentes.length} ausentes`} />
+          <Dato titulo="Por cobrar" valor={String(r.pendientes.length)} detalle={`${r.ausentes.length} ${r.ausentes.length === 1 ? "no vino" : "no vinieron"}`} />
           <Dato titulo="Comisiones" valor={precio(r.comisiones + r.propinas)} detalle="Incluye propinas" />
           <Dato titulo="Efectivo" valor={precio(r.porMedio.get('efectivo') ?? 0)} />
           <Dato titulo="Neto del estudio" valor={precio(r.neto)} detalle="Cobrado menos comisiones" />
@@ -122,10 +123,16 @@ function CajaDia({ quien, fecha, setFecha, onHistorial }: { quien: string; fecha
             <div className="p-4"><Vacio texto="No hay turnos este día." /></div>
           ) : (
             <ul className="divide-y divide-linea">
-              {ordenados.map((t) => {
+              {ordenados.map((t, i) => {
                 const s = servicios.find((x) => x.id === t.servicioId)
                 return (
-                  <motion.li layout key={t.id} className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
+                  <motion.li
+                    layout
+                    key={t.id}
+                    initial={{ opacity: 0, x: -8 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: Math.min(i, 12) * 0.035, duration: 0.4, ease: EASE }}
+                    className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
                     <span className="font-serif text-[19px] tabular-nums">{t.hora}</span>
                     <span className="min-w-0">
                       <span className="block truncate font-medium">{t.nombre}</span>
@@ -418,7 +425,7 @@ function FormCobro({
         <div className="sticky bottom-0 -mx-5 border-t border-linea bg-papel px-5 pb-2 pt-4 sm:-mx-6 sm:px-6">
           <div className="mb-3 flex items-baseline justify-between">
             <span className="text-gris">Total</span>
-            <motion.span key={total} initial={{ opacity: 0.4 }} animate={{ opacity: 1 }} className="font-serif text-[36px] leading-none tabular-nums">{precio(total)}</motion.span>
+            <span className="font-serif text-[36px] leading-none"><Contador valor={precio(total)} /></span>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => cobrar('efectivo')} disabled={!valido} className="btn min-h-[60px] flex-col gap-0.5 rounded-xl bg-verde text-papel active:scale-[0.98] disabled:opacity-40">
@@ -470,7 +477,7 @@ function CierreExitoso({ fecha, r, onListo, onHistorial }: { fecha: string; r: R
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.8, duration: 0.5, ease: EASE }} className="w-full">
           <p className="mt-6 font-serif text-[40px] leading-tight">Caja cerrada</p>
           <p className="text-papel/70">{fechaLarga(fecha)}</p>
-          <p className="mt-6 font-serif text-[52px] leading-none tabular-nums">{precio(r.total)}</p>
+          <p className="mt-6 font-serif text-[52px] leading-none"><Contador valor={precio(r.total)} /></p>
           <ul className="mt-6 divide-y divide-papel/15 rounded-xl border border-papel/15 text-left text-[14px]">
             {mediosPago.filter((m) => r.porMedio.get(m.id)).map((m) => (
               <li key={m.id} className="flex justify-between px-4 py-2.5"><span className="text-papel/75">{m.nombre}</span><span className="tabular-nums">{precio(r.porMedio.get(m.id)!)}</span></li>

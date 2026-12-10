@@ -46,6 +46,15 @@
     line-height: 1.6;
     overflow-x: clip;
   }
+  /* respuesta táctil: todo botón se hunde apenas al tocarlo */
+  button:not(:disabled), a.btn, .btn {
+    -webkit-tap-highlight-color: transparent;
+    transition-property: color, background-color, border-color, opacity, transform, box-shadow;
+    transition-duration: 180ms;
+  }
+  button:not(:disabled):active, a.btn:active {
+    transform: scale(0.97);
+  }
   h1, h2, h3 {
     text-wrap: balance;
   }

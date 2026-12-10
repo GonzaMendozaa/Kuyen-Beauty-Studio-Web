@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Nav } from './components/Nav'
+import { ProgresoLectura } from './components/Vida'
 import { Pie } from './components/Pie'
 import { Inicio } from './pages/Inicio'
 import { Reservar } from './pages/Reservar'
@@ -42,6 +43,7 @@ export default function App() {
 
   return (
     <div className="grano flex min-h-[100dvh] flex-col">
+      {ruta === 'inicio' && <ProgresoLectura />}
       {ruta !== 'reservar' && <Nav ruta={ruta} />}
       <main className="flex-1">
         <AnimatePresence mode="wait">
