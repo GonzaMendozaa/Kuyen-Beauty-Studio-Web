@@ -44,7 +44,7 @@ export function Pie() {
         </div>
       </div>
       <div className="border-t border-papel/10">
-        <p className="mx-auto max-w-[1240px] px-5 py-5 text-[13px] text-papel/55 md:px-8">
+        <p className="mx-auto max-w-[1240px] px-5 pb-28 pt-5 text-[13px] md:pb-5 text-papel/55 md:px-8">
           © {new Date().getFullYear()} {ESTUDIO.nombre}
         </p>
       </div>

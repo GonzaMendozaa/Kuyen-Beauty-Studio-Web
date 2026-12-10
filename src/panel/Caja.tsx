@@ -1,23 +1,50 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { CaretLeft, CaretRight, Check, Copy, LockSimple, LockSimpleOpen, Prohibit } from '@phosphor-icons/react'
-import { mediosPago, precio, servicios, type MedioPago } from '../data'
-import { fechaLarga, isoLocal, resumenCaja, sumarDias, useAgenda, type Turno } from '../agenda'
+import {
+  Bank, CaretLeft, CaretRight, Check, ClockCounterClockwise, Copy, DownloadSimple, LockSimple, LockSimpleOpen, Money, Plus, Prohibit, Receipt, X,
+} from '@phosphor-icons/react'
+import { categorias, mediosPago, precio, servicios, type MedioPago } from '../data'
+import {
+  desdeIso, fechaLarga, historialCaja, isoLocal, resumenCaja, sumarDias, totalCobro, useAgenda, type Extra, type Turno,
+} from '../agenda'
 import { Chip, Dato, Panel, Vacio } from './Admin'
 
-/* Caja: cobro de turnos, ausentes, cierre del día y liquidación de comisiones. */
+/* Caja: cobro en un toque (servicio reservado + extras), ausentes, cierre con animación,
+   exportación a CSV y libro histórico por mes. */
 
 const EASE = [0.16, 1, 0.3, 1] as const
 const nombreMedio = (m: MedioPago) => mediosPago.find((x) => x.id === m)?.nombre ?? m
 const horaDe = (ts: number) => new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ts))
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+const soloNum = (s: string) => Number(s.replace(/\D/g, '')) || 0
+
+type Resumen = ReturnType<typeof resumenCaja>
 
 export function Caja({ quien }: { quien: string }) {
+  const [sub, setSub] = useState<'dia' | 'historial'>('dia')
+  const [fecha, setFecha] = useState(isoLocal(new Date()))
+  return (
+    <div className="grid gap-5">
+      <div className="flex gap-2">
+        <Chip activo={sub === 'dia'} onClick={() => setSub('dia')}><Receipt size={16} weight="bold" /> Caja del día</Chip>
+        <Chip activo={sub === 'historial'} onClick={() => setSub('historial')}><ClockCounterClockwise size={16} weight="bold" /> Historial</Chip>
+      </div>
+      {sub === 'dia' ? (
+        <CajaDia quien={quien} fecha={fecha} setFecha={setFecha} onHistorial={() => setSub('historial')} />
+      ) : (
+        <Historial onAbrir={(f) => { setFecha(f); setSub('dia') }} />
+      )}
+    </div>
+  )
+}
+
+/* ======================= CAJA DEL DÍA ======================= */
+function CajaDia({ quien, fecha, setFecha, onHistorial }: { quien: string; fecha: string; setFecha: (f: string) => void; onHistorial: () => void }) {
   const { turnos, personal, cierres, editarTurno, cerrarDia, reabrirDia } = useAgenda()
   const hoy = isoLocal(new Date())
-  const [fecha, setFecha] = useState(hoy)
   const [cobrando, setCobrando] = useState<Turno | null>(null)
   const [confirmarCierre, setConfirmarCierre] = useState(false)
-  const [copiado, setCopiado] = useState(false)
+  const [exito, setExito] = useState(false)
   const r = resumenCaja(fecha, turnos, personal)
   const cierre = cierres[fecha]
   const cerrado = !!cierre
@@ -25,33 +52,19 @@ export function Caja({ quien }: { quien: string }) {
   const ordenados = [...r.delDia].sort((a, b) => a.hora.localeCompare(b.hora))
   const maxMedio = Math.max(1, ...r.porMedio.values())
 
-  const textoResumen = () =>
-    [
-      `Cierre Küyen · ${fechaLarga(fecha)}`,
-      `Total cobrado: ${precio(r.total)}${r.propinas ? ` + propinas ${precio(r.propinas)}` : ''}`,
-      ...mediosPago.filter((m) => r.porMedio.get(m.id)).map((m) => `· ${m.nombre}: ${precio(r.porMedio.get(m.id)!)}`),
-      `Turnos: ${r.cobrados.length} cobrados, ${r.ausentes.length} ausentes`,
-      'Liquidación:',
-      ...r.liquidacion.map((l) => `· ${l.profesional.nombre}: ${precio(l.comision + l.propinas)} (${l.profesional.comision}% de ${precio(l.facturado)}${l.propinas ? ` + propinas ${precio(l.propinas)}` : ''})`),
-      `Neto estudio: ${precio(r.neto)}`,
-    ].join('\n')
-
-  const copiar = async () => {
-    try {
-      await navigator.clipboard.writeText(textoResumen())
-      setCopiado(true)
-      setTimeout(() => setCopiado(false), 2000)
-    } catch {
-      /* el navegador no dejó copiar */
-    }
+  const cerrar = () => {
+    cerrarDia(fecha, quien)
+    setConfirmarCierre(false)
+    setExito(true)
+    try { navigator.vibrate?.([30, 60, 30]) } catch { /* sin vibración */ }
   }
 
   return (
-    <div className="grid gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="grid gap-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-[13px] text-madera">Caja</p>
-          <h1 className="font-serif text-[36px] leading-tight md:text-[44px]">{fechaLarga(fecha)}</h1>
+          <p className="text-[13px] text-madera">{fecha === hoy ? 'Caja de hoy' : 'Caja'}</p>
+          <h1 className="font-serif text-[32px] leading-tight md:text-[44px]">{fechaLarga(fecha)}</h1>
         </div>
         <div className="flex items-center gap-2">
           <button className="btn-borde w-11 px-0" onClick={() => setFecha(sumarDias(fecha, -1))} aria-label="Día anterior"><CaretLeft size={16} weight="bold" /></button>
@@ -61,31 +74,45 @@ export function Caja({ quien }: { quien: string }) {
       </div>
 
       {cerrado && (
-        <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-verde px-5 py-4 text-papel">
-          <p className="flex items-center gap-2">
-            <LockSimple size={18} weight="bold" className="text-[#cbb27f]" />
-            Día cerrado a las {horaDe(cierre.ts)} por {cierre.por}. Los cobros quedan bloqueados.
+        <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="grid gap-3 rounded-xl border border-linea bg-salvia px-4 py-4 sm:flex sm:items-center sm:justify-between">
+          <p className="flex items-center gap-2 text-salvia-tx">
+            <LockSimple size={18} weight="bold" />
+            Caja cerrada a las {horaDe(cierre.ts)} por {cierre.por}.
           </p>
-          <div className="flex gap-2">
-            <button onClick={copiar} className="btn min-h-[40px] bg-papel/10 text-papel hover:bg-papel/20">
-              {copiado ? <Check size={16} weight="bold" /> : <Copy size={16} weight="bold" />} {copiado ? 'Copiado' : 'Copiar resumen'}
-            </button>
-            <button onClick={() => reabrirDia(fecha)} className="btn min-h-[40px] text-papel/80 hover:text-papel">
+          <div className="flex flex-wrap gap-2">
+            <BotonesExportar fecha={fecha} r={r} />
+            <button onClick={() => reabrirDia(fecha)} className="btn min-h-[44px] px-3 text-[14px] text-salvia-tx hover:underline">
               <LockSimpleOpen size={16} weight="bold" /> Reabrir
             </button>
           </div>
         </motion.div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Dato titulo="Total cobrado" valor={precio(r.total)} detalle={r.propinas ? `+ ${precio(r.propinas)} en propinas` : 'Sin propinas'} />
-        <Dato titulo="Turnos" valor={`${r.cobrados.length} de ${r.delDia.length}`} detalle={`${r.pendientes.length} sin cobrar · ${r.ausentes.length} ausentes`} />
-        <Dato titulo="Comisiones del equipo" valor={precio(r.comisiones + r.propinas)} detalle="Incluye propinas" />
-        <Dato titulo="Neto del estudio" valor={precio(r.neto)} detalle="Cobrado menos comisiones" />
+      {/* Total como ticket */}
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)]">
+        <div className="relative overflow-hidden rounded-xl bg-verde px-5 py-5 text-papel">
+          <p className="text-[13px] text-papel/70">Total cobrado</p>
+          <motion.p key={r.total} initial={{ opacity: 0.4, y: 4 }} animate={{ opacity: 1, y: 0 }} className="font-serif text-[44px] leading-none tabular-nums">
+            {precio(r.total)}
+          </motion.p>
+          <p className="mt-2 text-[13px] text-papel/70">
+            {r.extras ? `Incluye ${precio(r.extras)} de extras` : 'Sin extras'}{r.propinas ? ` · + ${precio(r.propinas)} propinas` : ''}
+          </p>
+          <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-papel/15">
+            <motion.div className="h-full rounded-full bg-dorado" initial={{ width: 0 }} animate={{ width: `${r.delDia.length ? ((r.cobrados.length + r.ausentes.length) / r.delDia.length) * 100 : 0}%` }} transition={{ duration: 0.6, ease: EASE }} />
+          </div>
+          <p className="mt-2 text-[12px] text-papel/70">{r.cobrados.length + r.ausentes.length} de {r.delDia.length} turnos registrados</p>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Dato titulo="Por cobrar" valor={String(r.pendientes.length)} detalle={`${r.ausentes.length} ausentes`} />
+          <Dato titulo="Comisiones" valor={precio(r.comisiones + r.propinas)} detalle="Incluye propinas" />
+          <Dato titulo="Efectivo" valor={precio(r.porMedio.get('efectivo') ?? 0)} />
+          <Dato titulo="Neto del estudio" valor={precio(r.neto)} detalle="Cobrado menos comisiones" />
+        </div>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        {/* Cobros del día */}
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        {/* Turnos del día */}
         <section className="overflow-hidden rounded-xl border border-linea bg-papel">
           <div className="flex items-center justify-between border-b border-linea px-4 py-3">
             <p className="font-medium">Turnos del día</p>
@@ -98,112 +125,74 @@ export function Caja({ quien }: { quien: string }) {
               {ordenados.map((t) => {
                 const s = servicios.find((x) => x.id === t.servicioId)
                 return (
-                  <li key={t.id} className="grid grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
-                    <span className="font-serif text-[20px] tabular-nums">{t.hora}</span>
+                  <motion.li layout key={t.id} className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
+                    <span className="font-serif text-[19px] tabular-nums">{t.hora}</span>
                     <span className="min-w-0">
                       <span className="block truncate font-medium">{t.nombre}</span>
-                      <span className="block truncate text-[13px] text-gris">{s?.nombre} · {nombreDe(t.profesionalId)}</span>
+                      <span className="block truncate text-[13px] text-gris">{s?.nombre ?? 'Servicio'} · {nombreDe(t.profesionalId)}</span>
                     </span>
-                    <span className="flex items-center gap-2">
-                      {t.cobro ? (
-                        <>
-                          <span className="text-right">
-                            <span className="block whitespace-nowrap font-medium">{precio(t.cobro.monto + t.cobro.propina)}</span>
-                            <span className="block text-[12px] text-salvia-tx">{nombreMedio(t.cobro.medio)}</span>
-                          </span>
-                          {!cerrado && (
-                            <button onClick={() => editarTurno(t.id, { cobro: undefined })} className="min-h-[40px] px-1 text-[13px] text-gris hover:text-tinta">Deshacer</button>
-                          )}
-                        </>
-                      ) : t.ausente ? (
-                        <>
-                          <span className="rounded-full bg-rojo-bg px-2 py-0.5 text-[12px] text-rojo">Ausente</span>
-                          {!cerrado && (
-                            <button onClick={() => editarTurno(t.id, { ausente: false })} className="min-h-[40px] px-1 text-[13px] text-gris hover:text-tinta">Deshacer</button>
-                          )}
-                        </>
-                      ) : cerrado ? (
-                        <span className="text-[13px] text-gris">Sin registrar</span>
-                      ) : (
-                        <>
-                          <button onClick={() => editarTurno(t.id, { ausente: true })} className="grid h-10 w-10 place-items-center rounded-md text-gris hover:bg-rojo-bg hover:text-rojo" aria-label={`Marcar ausente a ${t.nombre}`} title="No vino">
-                            <Prohibit size={17} weight="bold" />
-                          </button>
-                          <button onClick={() => setCobrando(t)} className="btn-primario min-h-[40px] px-4 text-[14px]">Cobrar</button>
-                        </>
-                      )}
-                    </span>
-                  </li>
+                    {t.cobro ? (
+                      <button
+                        onClick={() => !cerrado && editarTurno(t.id, { cobro: undefined })}
+                        disabled={cerrado}
+                        className="min-h-[44px] rounded-md px-1 text-right enabled:hover:bg-hueso"
+                        title={cerrado ? undefined : 'Tocá para deshacer el cobro'}
+                      >
+                        <span className="flex items-center justify-end gap-1 whitespace-nowrap font-medium tabular-nums">
+                          <Check size={14} weight="bold" className="text-salvia-tx" /> {precio(totalCobro(t.cobro) + t.cobro.propina)}
+                        </span>
+                        <span className="block text-[12px] text-salvia-tx">
+                          {nombreMedio(t.cobro.medio)}{t.cobro.extras.length ? ` · ${t.cobro.extras.length} extra${t.cobro.extras.length > 1 ? 's' : ''}` : ''}
+                        </span>
+                        {!cerrado && <span className="sr-only">Deshacer cobro</span>}
+                      </button>
+                    ) : t.ausente ? (
+                      <button
+                        onClick={() => !cerrado && editarTurno(t.id, { ausente: false })}
+                        disabled={cerrado}
+                        className="min-h-[44px] rounded-full px-2"
+                        title={cerrado ? undefined : 'Tocá para deshacer'}
+                      >
+                        <span className="rounded-full bg-rojo-bg px-2.5 py-1 text-[12px] text-rojo">No vino</span>
+                      </button>
+                    ) : cerrado ? (
+                      <span className="text-[13px] text-gris">Sin registrar</span>
+                    ) : (
+                      <button onClick={() => setCobrando(t)} className="btn-primario min-h-[44px] px-4 text-[14px]">
+                        Cobrar
+                      </button>
+                    )}
+                  </motion.li>
                 )
               })}
             </ul>
           )}
         </section>
 
-        <div className="grid h-fit gap-6">
-          {/* Medios de pago */}
+        <div className="grid h-fit gap-5">
           <section className="rounded-xl border border-linea bg-papel">
             <p className="border-b border-linea px-4 py-3 font-medium">Por medio de pago</p>
             <ul className="grid gap-3 p-4">
-              {mediosPago.map((m) => {
-                const v = r.porMedio.get(m.id) ?? 0
-                return (
-                  <li key={m.id}>
-                    <div className="flex justify-between text-[14px]">
-                      <span>{m.nombre}</span>
-                      <span className="tabular-nums">{precio(v)}</span>
-                    </div>
-                    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-hueso">
-                      <motion.div className="h-full rounded-full bg-verde" initial={{ width: 0 }} animate={{ width: `${(v / maxMedio) * 100}%` }} transition={{ duration: 0.6, ease: EASE }} />
-                    </div>
-                  </li>
-                )
-              })}
+              {mediosPago
+                .filter((m) => m.id !== 'otro' || r.porMedio.get('otro'))
+                .map((m) => {
+                  const v = r.porMedio.get(m.id) ?? 0
+                  return (
+                    <li key={m.id}>
+                      <div className="flex justify-between text-[14px]">
+                        <span>{m.nombre}</span>
+                        <span className="tabular-nums">{precio(v)}</span>
+                      </div>
+                      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-hueso">
+                        <motion.div className={`h-full rounded-full ${m.id === 'transferencia' ? 'bg-madera' : 'bg-verde'}`} initial={{ width: 0 }} animate={{ width: `${(v / maxMedio) * 100}%` }} transition={{ duration: 0.6, ease: EASE }} />
+                      </div>
+                    </li>
+                  )
+                })}
             </ul>
           </section>
 
-          {/* Liquidación */}
-          <section className="overflow-hidden rounded-xl border border-linea bg-papel">
-            <p className="border-b border-linea px-4 py-3 font-medium">Liquidación del equipo</p>
-            {r.liquidacion.length === 0 ? (
-              <p className="p-4 text-[14px] text-gris">Todavía no hay cobros para liquidar.</p>
-            ) : (
-              <table className="w-full text-[14px]">
-                <thead>
-                  <tr className="text-left text-[12px] text-gris">
-                    <th className="px-4 py-2 font-normal">Profesional</th>
-                    <th className="px-2 py-2 text-right font-normal">Cobrado</th>
-                    <th className="px-4 py-2 text-right font-normal">A pagar</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {r.liquidacion.map((l) => (
-                    <tr key={l.profesional.id} className="border-t border-linea">
-                      <td className="px-4 py-2.5">
-                        <span className="flex items-center gap-2">
-                          <img src={l.profesional.foto} alt="" className="h-7 w-7 rounded-full object-cover" />
-                          <span>
-                            <span className="block">{l.profesional.nombre}</span>
-                            <span className="block text-[12px] text-gris">{l.turnos} turnos · {l.profesional.comision}%</span>
-                          </span>
-                        </span>
-                      </td>
-                      <td className="px-2 py-2.5 text-right tabular-nums">{precio(l.facturado)}</td>
-                      <td className="px-4 py-2.5 text-right tabular-nums">
-                        <span className="block font-medium">{precio(l.comision + l.propinas)}</span>
-                        {l.propinas > 0 && <span className="block text-[12px] text-gris">incl. {precio(l.propinas)} propina</span>}
-                      </td>
-                    </tr>
-                  ))}
-                  <tr className="border-t border-linea bg-hueso/60 font-medium">
-                    <td className="px-4 py-3">Neto del estudio</td>
-                    <td className="px-2 py-3 text-right tabular-nums">{precio(r.total)}</td>
-                    <td className="px-4 py-3 text-right font-serif text-[20px] tabular-nums">{precio(r.neto)}</td>
-                  </tr>
-                </tbody>
-              </table>
-            )}
-          </section>
+          <Liquidacion r={r} />
 
           {!cerrado && (
             <section className="rounded-xl border border-linea bg-papel p-4">
@@ -213,20 +202,20 @@ export function Caja({ quien }: { quien: string }) {
                     <p className="font-medium">¿Cerrar la caja de este día?</p>
                     <p className="mt-1 text-[14px] text-gris">
                       {r.pendientes.length
-                        ? `Quedan ${r.pendientes.length} turnos sin cobrar ni marcar como ausentes. Se cierran así.`
+                        ? `Quedan ${r.pendientes.length} turnos sin cobrar. Se cierran así; después podés reabrir.`
                         : 'Todos los turnos están registrados.'}
                     </p>
                     <div className="mt-4 grid grid-cols-2 gap-2">
-                      <button className="btn-borde" onClick={() => setConfirmarCierre(false)}>Volver</button>
-                      <button className="btn-oscuro" onClick={() => { cerrarDia(fecha, quien); setConfirmarCierre(false) }}>Cerrar día</button>
+                      <button className="btn-borde min-h-[48px]" onClick={() => setConfirmarCierre(false)}>Volver</button>
+                      <button className="btn-oscuro min-h-[48px]" onClick={cerrar}>Cerrar caja</button>
                     </div>
                   </motion.div>
                 ) : (
                   <motion.div key="btn" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                    <button className="btn-oscuro w-full" onClick={() => setConfirmarCierre(true)}>
+                    <button className="btn-oscuro min-h-[52px] w-full" onClick={() => setConfirmarCierre(true)}>
                       <LockSimple size={16} weight="bold" /> Cerrar caja del día
                     </button>
-                    <p className="mt-2 text-center text-[13px] text-gris">Bloquea los cobros y deja el resumen listo para compartir.</p>
+                    <p className="mt-2 text-center text-[13px] text-gris">Bloquea los cobros y deja el resumen listo para exportar.</p>
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -241,71 +230,447 @@ export function Caja({ quien }: { quien: string }) {
             turno={cobrando}
             profesional={nombreDe(cobrando.profesionalId)}
             onCerrar={() => setCobrando(null)}
+            onAusente={() => {
+              editarTurno(cobrando.id, { ausente: true, cobro: undefined })
+              setCobrando(null)
+            }}
             onCobrar={(c) => {
               editarTurno(cobrando.id, { cobro: { ...c, ts: Date.now() }, ausente: false })
+              try { navigator.vibrate?.(20) } catch { /* sin vibración */ }
               setCobrando(null)
             }}
           />
         )}
       </AnimatePresence>
+
+      <AnimatePresence>
+        {exito && <CierreExitoso fecha={fecha} r={r} onListo={() => setExito(false)} onHistorial={() => { setExito(false); onHistorial() }} />}
+      </AnimatePresence>
     </div>
   )
 }
 
+function Liquidacion({ r }: { r: Resumen }) {
+  return (
+    <section className="overflow-hidden rounded-xl border border-linea bg-papel">
+      <p className="border-b border-linea px-4 py-3 font-medium">Liquidación del equipo</p>
+      {r.liquidacion.length === 0 ? (
+        <p className="p-4 text-[14px] text-gris">Todavía no hay cobros para liquidar.</p>
+      ) : (
+        <ul className="divide-y divide-linea text-[14px]">
+          {r.liquidacion.map((l) => (
+            <li key={l.profesional.id} className="flex items-center justify-between gap-3 px-4 py-3">
+              <span className="flex min-w-0 items-center gap-2.5">
+                <img src={l.profesional.foto} alt="" className="h-8 w-8 rounded-full object-cover" />
+                <span className="min-w-0">
+                  <span className="block truncate">{l.profesional.nombre}</span>
+                  <span className="block text-[12px] text-gris">{l.turnos} turnos · {l.profesional.comision}% de {precio(l.facturado)}</span>
+                </span>
+              </span>
+              <span className="text-right tabular-nums">
+                <span className="block font-medium">{precio(l.comision + l.propinas)}</span>
+                {l.propinas > 0 && <span className="block text-[12px] text-gris">incl. {precio(l.propinas)} propina</span>}
+              </span>
+            </li>
+          ))}
+          <li className="flex items-center justify-between bg-hueso/60 px-4 py-3 font-medium">
+            <span>Neto del estudio</span>
+            <span className="font-serif text-[22px] tabular-nums">{precio(r.neto)}</span>
+          </li>
+        </ul>
+      )}
+    </section>
+  )
+}
+
+/* ======================= COBRO EN UN TOQUE ======================= */
+type CobroNuevo = { monto: number; extras: Extra[]; medio: MedioPago; propina: number }
+
 function FormCobro({
-  turno, profesional, onCerrar, onCobrar,
-}: { turno: Turno; profesional: string; onCerrar: () => void; onCobrar: (c: { monto: number; medio: MedioPago; propina: number }) => void }) {
+  turno, profesional, onCerrar, onCobrar, onAusente,
+}: { turno: Turno; profesional: string; onCerrar: () => void; onCobrar: (c: CobroNuevo) => void; onAusente: () => void }) {
   const s = servicios.find((x) => x.id === turno.servicioId)
+  const cat = categorias.find((c) => c.id === s?.categoria)
+  const sugeridos = cat?.extras ?? []
   const [monto, setMonto] = useState(String(s?.precio ?? ''))
+  const [ajustar, setAjustar] = useState(!s)
+  const [extras, setExtras] = useState<Extra[]>([])
+  const [otroDesc, setOtroDesc] = useState('')
+  const [otroMonto, setOtroMonto] = useState('')
+  const [conPropina, setConPropina] = useState(false)
   const [propina, setPropina] = useState('')
-  const [medio, setMedio] = useState<MedioPago>('efectivo')
-  const m = Number(monto.replace(/\D/g, ''))
-  const pr = Number(propina.replace(/\D/g, '')) || 0
+  const [otroMedio, setOtroMedio] = useState(false)
+  const m = soloNum(monto)
+  const pr = conPropina ? soloNum(propina) : 0
+  const sumaExtras = extras.reduce((a, x) => a + x.monto, 0)
+  const total = m + sumaExtras + pr
   const valido = m > 0
+
+  const alternar = (x: Extra) =>
+    setExtras((l) => (l.some((e) => e.desc === x.desc) ? l.filter((e) => e.desc !== x.desc) : [...l, x]))
+  const agregarOtro = () => {
+    const mo = soloNum(otroMonto)
+    if (!otroDesc.trim() || !mo) return
+    setExtras((l) => [...l, { desc: otroDesc.trim(), monto: mo }])
+    setOtroDesc('')
+    setOtroMonto('')
+  }
+  const cobrar = (medio: MedioPago) => valido && onCobrar({ monto: m, extras, medio, propina: pr })
 
   return (
     <Panel titulo="Cobrar turno" onCerrar={onCerrar}>
-      <form
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (valido) onCobrar({ monto: m, medio, propina: pr })
-        }}
-        className="grid gap-6"
-      >
+      <div className="grid gap-6">
         <div>
           <p className="font-serif text-[30px] leading-tight">{turno.nombre}</p>
-          <p className="text-gris">{turno.hora} h · {s?.nombre} · con {profesional}</p>
+          <p className="text-gris">{turno.hora} h · con {profesional}</p>
         </div>
-        <div className="grid gap-2">
-          <label htmlFor="c-monto" className="text-[14px] font-medium">Monto del servicio</label>
-          <input id="c-monto" className="campo text-[20px]" inputMode="numeric" value={monto} onChange={(e) => setMonto(e.target.value)} aria-invalid={!valido} />
-          <p className={`text-[13px] ${valido ? 'text-gris' : 'text-rojo'}`}>
-            {valido ? `Precio de lista: ${s ? precio(s.precio) : '—'}${s?.desde ? ' (desde)' : ''}. Ajustalo si sumó extras.` : 'Ingresá un monto.'}
-          </p>
-        </div>
-        <fieldset>
-          <legend className="mb-2 text-[14px] font-medium">Medio de pago</legend>
-          <div className="flex flex-wrap gap-2">
-            {mediosPago.map((x) => (
-              <Chip key={x.id} activo={medio === x.id} onClick={() => setMedio(x.id)}>{x.nombre}</Chip>
-            ))}
+
+        {/* Ticket */}
+        <div className="rounded-xl border border-linea bg-hueso/60">
+          <div className="flex items-start justify-between gap-3 px-4 py-3">
+            <span className="min-w-0">
+              <span className="block font-medium">{s?.nombre ?? 'Servicio'}</span>
+              <button type="button" onClick={() => setAjustar((v) => !v)} className="min-h-[32px] text-[13px] text-madera hover:underline">
+                {ajustar ? 'Usar precio de lista' : s?.desde ? 'Precio "desde": ajustar' : 'Ajustar precio'}
+              </button>
+            </span>
+            {ajustar ? (
+              <input
+                aria-label="Precio del servicio"
+                className="campo h-11 w-32 text-right tabular-nums"
+                inputMode="numeric"
+                value={monto}
+                onChange={(e) => setMonto(e.target.value)}
+                aria-invalid={!valido}
+                autoFocus
+              />
+            ) : (
+              <span className="whitespace-nowrap tabular-nums">{precio(m)}</span>
+            )}
           </div>
-        </fieldset>
-        <div className="grid gap-2">
-          <label htmlFor="c-propina" className="text-[14px] font-medium">Propina <span className="font-normal text-gris">(opcional, va entera a la profesional)</span></label>
-          <input id="c-propina" className="campo" inputMode="numeric" placeholder="0" value={propina} onChange={(e) => setPropina(e.target.value)} />
+          <AnimatePresence initial={false}>
+            {extras.map((x) => (
+              <motion.div
+                key={x.desc}
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                className="overflow-hidden"
+              >
+                <div className="flex items-center justify-between gap-3 border-t border-dashed border-linea px-4 py-2 text-[14px]">
+                  <span className="flex min-w-0 items-center gap-1">
+                    <button type="button" onClick={() => alternar(x)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-gris hover:bg-papel hover:text-rojo" aria-label={`Quitar ${x.desc}`}>
+                      <X size={14} weight="bold" />
+                    </button>
+                    <span className="truncate">{x.desc}</span>
+                  </span>
+                  <span className="tabular-nums">+ {precio(x.monto)}</span>
+                </div>
+              </motion.div>
+            ))}
+          </AnimatePresence>
+          {pr > 0 && (
+            <div className="flex justify-between border-t border-dashed border-linea px-4 py-2 text-[14px] text-gris">
+              <span>Propina para {profesional}</span>
+              <span className="tabular-nums">+ {precio(pr)}</span>
+            </div>
+          )}
+          {!valido && <p className="border-t border-linea px-4 py-2 text-[13px] text-rojo">Ingresá el precio del servicio.</p>}
         </div>
-        <div className="sticky bottom-0 -mx-6 border-t border-linea bg-papel px-6 pb-2 pt-4">
+
+        {/* Extras */}
+        <div className="grid gap-3">
+          <p className="text-[14px] font-medium">¿Se sumó algo durante el turno?</p>
+          {sugeridos.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {sugeridos.map((x) => (
+                <Chip key={x.desc} activo={extras.some((e) => e.desc === x.desc)} onClick={() => alternar(x)}>
+                  {x.desc} <span className="opacity-70">{precio(x.monto)}</span>
+                </Chip>
+              ))}
+            </div>
+          )}
+          <div className="grid grid-cols-[minmax(0,1fr)_110px_auto] gap-2">
+            <input className="campo h-11" placeholder="Otro extra" aria-label="Descripción del extra" value={otroDesc} onChange={(e) => setOtroDesc(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && agregarOtro()} />
+            <input className="campo h-11 text-right" placeholder="$" inputMode="numeric" aria-label="Monto del extra" value={otroMonto} onChange={(e) => setOtroMonto(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && agregarOtro()} />
+            <button type="button" onClick={agregarOtro} disabled={!otroDesc.trim() || !soloNum(otroMonto)} className="btn-borde h-11 w-11 px-0" aria-label="Agregar extra">
+              <Plus size={16} weight="bold" />
+            </button>
+          </div>
+          {conPropina ? (
+            <div className="grid gap-2">
+              <label htmlFor="c-propina" className="text-[14px] font-medium">Propina <span className="font-normal text-gris">(va entera a {profesional})</span></label>
+              <input id="c-propina" className="campo h-11" inputMode="numeric" placeholder="0" value={propina} onChange={(e) => setPropina(e.target.value)} autoFocus />
+            </div>
+          ) : (
+            <button type="button" onClick={() => setConPropina(true)} className="flex min-h-[40px] w-fit items-center gap-1.5 text-[14px] text-madera hover:underline">
+              <Plus size={14} weight="bold" /> Agregar propina
+            </button>
+          )}
+        </div>
+
+        {/* Pie fijo: un toque y queda registrado */}
+        <div className="sticky bottom-0 -mx-5 border-t border-linea bg-papel px-5 pb-2 pt-4 sm:-mx-6 sm:px-6">
           <div className="mb-3 flex items-baseline justify-between">
             <span className="text-gris">Total</span>
-            <span className="font-serif text-[32px]">{precio(m + pr)}</span>
+            <motion.span key={total} initial={{ opacity: 0.4 }} animate={{ opacity: 1 }} className="font-serif text-[36px] leading-none tabular-nums">{precio(total)}</motion.span>
           </div>
-          <button type="submit" className="btn-primario w-full" disabled={!valido}>
-            <Check size={16} weight="bold" /> Registrar cobro
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => cobrar('efectivo')} disabled={!valido} className="btn min-h-[60px] flex-col gap-0.5 rounded-xl bg-verde text-papel active:scale-[0.98] disabled:opacity-40">
+              <Money size={22} weight="bold" /> <span className="text-[15px]">Efectivo</span>
+            </button>
+            <button type="button" onClick={() => cobrar('transferencia')} disabled={!valido} className="btn min-h-[60px] flex-col gap-0.5 rounded-xl bg-madera text-papel active:scale-[0.98] disabled:opacity-40">
+              <Bank size={22} weight="bold" /> <span className="text-[15px]">Transferencia</span>
+            </button>
+          </div>
+          <div className="mt-2 flex items-center justify-between">
+            <button type="button" onClick={onAusente} className="flex min-h-[44px] items-center gap-1.5 text-[14px] text-gris hover:text-rojo">
+              <Prohibit size={15} weight="bold" /> No vino
+            </button>
+            {otroMedio ? (
+              <button type="button" onClick={() => cobrar('otro')} disabled={!valido} className="min-h-[44px] text-[14px] font-medium text-tinta underline">
+                Confirmar con otro medio
+              </button>
+            ) : (
+              <button type="button" onClick={() => setOtroMedio(true)} className="min-h-[44px] text-[14px] text-gris hover:text-tinta">
+                Otro medio de pago
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </Panel>
+  )
+}
+
+/* ======================= CIERRE EXITOSO ======================= */
+function CierreExitoso({ fecha, r, onListo, onHistorial }: { fecha: string; r: Resumen; onListo: () => void; onHistorial: () => void }) {
+  return (
+    <motion.div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Caja cerrada"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-verde px-6 py-10 text-papel"
+    >
+      <div className="grid w-full max-w-[380px] justify-items-center text-center">
+        <svg viewBox="0 0 120 120" className="h-28 w-28" aria-hidden="true">
+          <motion.circle cx="60" cy="60" r="52" fill="none" stroke="#cbb27f" strokeWidth="4" strokeLinecap="round"
+            initial={{ pathLength: 0, rotate: -90 }} animate={{ pathLength: 1 }} transition={{ duration: 0.7, ease: EASE }} style={{ originX: '50%', originY: '50%' }} />
+          <motion.path d="M38 62 L53 77 L83 45" fill="none" stroke="#fbf8f3" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"
+            initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.55, duration: 0.45, ease: EASE }} />
+        </svg>
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.8, duration: 0.5, ease: EASE }} className="w-full">
+          <p className="mt-6 font-serif text-[40px] leading-tight">Caja cerrada</p>
+          <p className="text-papel/70">{fechaLarga(fecha)}</p>
+          <p className="mt-6 font-serif text-[52px] leading-none tabular-nums">{precio(r.total)}</p>
+          <ul className="mt-6 divide-y divide-papel/15 rounded-xl border border-papel/15 text-left text-[14px]">
+            {mediosPago.filter((m) => r.porMedio.get(m.id)).map((m) => (
+              <li key={m.id} className="flex justify-between px-4 py-2.5"><span className="text-papel/75">{m.nombre}</span><span className="tabular-nums">{precio(r.porMedio.get(m.id)!)}</span></li>
+            ))}
+            <li className="flex justify-between px-4 py-2.5"><span className="text-papel/75">Comisiones y propinas</span><span className="tabular-nums">{precio(r.comisiones + r.propinas)}</span></li>
+            <li className="flex justify-between px-4 py-2.5 font-medium"><span>Neto del estudio</span><span className="tabular-nums">{precio(r.neto)}</span></li>
+          </ul>
+          <div className="mt-6 grid gap-2">
+            <BotonesExportar fecha={fecha} r={r} grande />
+            <button onClick={onHistorial} className="btn min-h-[48px] text-papel/80 hover:text-papel">
+              <ClockCounterClockwise size={16} weight="bold" /> Ver historial de caja
+            </button>
+            <button onClick={onListo} className="btn min-h-[52px] rounded-xl bg-papel text-verde">Listo</button>
+          </div>
+        </motion.div>
+      </div>
+    </motion.div>
+  )
+}
+
+/* ======================= EXPORTAR ======================= */
+function filasCsv(dias: { fecha: string; r: Resumen }[]) {
+  const nombreServ = (id: string) => servicios.find((s) => s.id === id)?.nombre ?? id
+  const filas = [['Fecha', 'Hora', 'Clienta', 'Servicio', 'Profesional', 'Estado', 'Medio', 'Servicio $', 'Extras', 'Extras $', 'Propina $', 'Total $', 'Comisión $']]
+  for (const { fecha, r } of dias) {
+    for (const t of [...r.delDia].sort((a, b) => a.hora.localeCompare(b.hora))) {
+      const l = r.liquidacion.find((x) => x.profesional.id === t.profesionalId)
+      const c = t.cobro
+      const com = c && l ? Math.round((totalCobro(c) * (l.profesional.comision ?? 0)) / 100) : 0
+      filas.push([
+        fecha, t.hora, t.nombre, nombreServ(t.servicioId), l?.profesional.nombre ?? '',
+        c ? 'Cobrado' : t.ausente ? 'No vino' : 'Sin cobrar', c ? nombreMedio(c.medio) : '',
+        String(c?.monto ?? 0), c?.extras.map((x) => x.desc).join(' + ') ?? '', String(c ? c.extras.reduce((a, x) => a + x.monto, 0) : 0),
+        String(c?.propina ?? 0), String(c ? totalCobro(c) + c.propina : 0), String(com),
+      ])
+    }
+  }
+  return '﻿' + filas.map((f) => f.map((v) => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)).join(';')).join('\n')
+}
+
+type Guardador = { save: (r: { filename: string; data: string }) => Promise<unknown> }
+const hostClaude = () => (window as unknown as { claude?: { use?: (n: string) => Promise<unknown> } }).claude
+
+/** Descarga el CSV. Dentro de la vista previa de Claude pasa por su permiso de descargas; en un sitio normal, enlace directo. */
+async function descargar(nombre: string, contenido: string): Promise<boolean> {
+  const host = hostClaude()
+  if (host?.use) {
+    try {
+      const d = (await host.use('downloads')) as Guardador | null
+      if (d) {
+        await d.save({ filename: nombre, data: contenido })
+        return true
+      }
+    } catch {
+      return false
+    }
+  }
+  try {
+    const url = URL.createObjectURL(new Blob([contenido], { type: 'text/csv;charset=utf-8' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = nombre
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const textoResumen = (fecha: string, r: Resumen) =>
+  [
+    `Caja Küyen · ${fechaLarga(fecha)}`,
+    `Total cobrado: ${precio(r.total)}${r.propinas ? ` + propinas ${precio(r.propinas)}` : ''}`,
+    ...mediosPago.filter((m) => r.porMedio.get(m.id)).map((m) => `· ${m.nombre}: ${precio(r.porMedio.get(m.id)!)}`),
+    `Turnos: ${r.cobrados.length} cobrados, ${r.ausentes.length} no vinieron`,
+    'Liquidación:',
+    ...r.liquidacion.map((l) => `· ${l.profesional.nombre}: ${precio(l.comision + l.propinas)} (${l.profesional.comision}% de ${precio(l.facturado)}${l.propinas ? ` + propinas ${precio(l.propinas)}` : ''})`),
+    `Neto estudio: ${precio(r.neto)}`,
+  ].join('\n')
+
+function BotonesExportar({ fecha, r, grande }: { fecha: string; r: Resumen; grande?: boolean }) {
+  const [estado, setEstado] = useState<'' | 'copiado' | 'bajado' | 'error'>('')
+  const avisar = (e: typeof estado) => {
+    setEstado(e)
+    setTimeout(() => setEstado(''), 2200)
+  }
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(textoResumen(fecha, r))
+      avisar('copiado')
+    } catch {
+      avisar('error')
+    }
+  }
+  const exportar = async () => avisar((await descargar(`caja-kuyen-${fecha}.csv`, filasCsv([{ fecha, r }]))) ? 'bajado' : 'error')
+  const cls = grande
+    ? 'btn min-h-[48px] flex-1 rounded-xl border border-papel/25 text-papel hover:bg-papel/10'
+    : 'btn min-h-[44px] rounded-md border border-salvia-tx/25 bg-papel/60 px-3 text-[14px] text-salvia-tx hover:bg-papel'
+  return (
+    <div className={grande ? 'grid gap-2' : 'flex flex-wrap gap-2'}>
+      <div className={grande ? 'flex gap-2' : 'contents'}>
+        <button onClick={exportar} className={cls}>
+          {estado === 'bajado' ? <Check size={16} weight="bold" /> : <DownloadSimple size={16} weight="bold" />} {estado === 'bajado' ? 'Descargado' : 'Exportar'}
+        </button>
+        <button onClick={copiar} className={cls}>
+          {estado === 'copiado' ? <Check size={16} weight="bold" /> : <Copy size={16} weight="bold" />} {estado === 'copiado' ? 'Copiado' : grande ? 'Copiar' : 'Copiar resumen'}
+        </button>
+      </div>
+      {estado === 'error' && <p className={`text-[13px] ${grande ? 'text-papel/80' : 'text-rojo'}`} role="alert">No se pudo descargar. Probá de nuevo o usá Copiar resumen.</p>}
+    </div>
+  )
+}
+
+/* ======================= HISTORIAL ======================= */
+function Historial({ onAbrir }: { onAbrir: (fecha: string) => void }) {
+  const { turnos, personal, cierres } = useAgenda()
+  const hoy = new Date()
+  const [mes, setMes] = useState({ y: hoy.getFullYear(), m: hoy.getMonth() })
+  const [aviso, setAviso] = useState('')
+  const clave = `${mes.y}-${String(mes.m + 1).padStart(2, '0')}`
+  const todos = historialCaja(turnos, personal, cierres)
+  const delMes = todos.filter((d) => d.fecha.startsWith(clave))
+  const total = delMes.reduce((a, d) => a + d.total, 0)
+  const comisiones = delMes.reduce((a, d) => a + d.comisiones + d.propinas, 0)
+  const neto = delMes.reduce((a, d) => a + d.neto, 0)
+  const efectivo = delMes.reduce((a, d) => a + (d.porMedio.get('efectivo') ?? 0), 0)
+  const transf = delMes.reduce((a, d) => a + (d.porMedio.get('transferencia') ?? 0), 0)
+  const max = Math.max(1, ...delMes.map((d) => d.total))
+  const mover = (n: number) => setMes(({ y, m }) => { const d = new Date(y, m + n, 1); return { y: d.getFullYear(), m: d.getMonth() } })
+  const esMesActual = mes.y === hoy.getFullYear() && mes.m === hoy.getMonth()
+
+  const exportarMes = async () => {
+    const ok = await descargar(`caja-kuyen-${clave}.csv`, filasCsv([...delMes].reverse().map((d) => ({ fecha: d.fecha, r: d }))))
+    setAviso(ok ? 'Descargado' : 'Este navegador no permitió la descarga.')
+    setTimeout(() => setAviso(''), 2200)
+  }
+
+  return (
+    <div className="grid gap-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-[13px] text-madera">Historial de caja</p>
+          <h1 className="font-serif text-[32px] capitalize leading-tight md:text-[44px]">{MESES[mes.m]} {mes.y}</h1>
+        </div>
+        <div className="flex items-center gap-2">
+          <button className="btn-borde w-11 px-0" onClick={() => mover(-1)} aria-label="Mes anterior"><CaretLeft size={16} weight="bold" /></button>
+          <button className="btn-borde w-11 px-0" onClick={() => mover(1)} disabled={esMesActual} aria-label="Mes siguiente"><CaretRight size={16} weight="bold" /></button>
+          <button className="btn-borde" onClick={exportarMes} disabled={!delMes.length}>
+            <DownloadSimple size={16} weight="bold" /> {aviso === 'Descargado' ? 'Descargado' : 'Exportar mes'}
           </button>
         </div>
-      </form>
-    </Panel>
+      </div>
+      {aviso && aviso !== 'Descargado' && <p className="text-[13px] text-rojo" role="alert">{aviso}</p>}
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Dato titulo="Recaudado en el mes" valor={precio(total)} detalle={`${delMes.length} cajas cerradas`} />
+        <Dato titulo="Comisiones" valor={precio(comisiones)} detalle="Incluye propinas" />
+        <Dato titulo="Neto del estudio" valor={precio(neto)} />
+        <Dato titulo="Promedio por día" valor={precio(delMes.length ? Math.round(total / delMes.length) : 0)} detalle={`Efectivo ${precio(efectivo)} · Transf. ${precio(transf)}`} />
+      </div>
+
+      <section className="overflow-hidden rounded-xl border border-linea bg-papel">
+        <p className="border-b border-linea px-4 py-3 font-medium">Cajas cerradas</p>
+        {delMes.length === 0 ? (
+          <div className="p-4"><Vacio texto="No hay cajas cerradas este mes. Al cerrar la caja del día aparece acá." /></div>
+        ) : (
+          <ul className="divide-y divide-linea">
+            {delMes.map((d, i) => {
+              const dia = desdeIso(d.fecha)
+              const ef = d.porMedio.get('efectivo') ?? 0
+              const tr = d.porMedio.get('transferencia') ?? 0
+              return (
+                <motion.li key={d.fecha} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 12) * 0.03, ease: EASE }}>
+                  <button onClick={() => onAbrir(d.fecha)} className="grid w-full grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left hover:bg-hueso/60">
+                    <span className="text-center leading-tight">
+                      <span className="block font-serif text-[26px] tabular-nums">{dia.getDate()}</span>
+                      <span className="block text-[11px] uppercase tracking-wider text-gris">{dia.toLocaleDateString('es-AR', { weekday: 'short' }).replace('.', '')}</span>
+                    </span>
+                    <span className="min-w-0">
+                      <span className="flex h-2 overflow-hidden rounded-full bg-hueso" style={{ width: `${Math.max(8, (d.total / max) * 100)}%` }}>
+                        <span className="h-full bg-verde" style={{ width: `${d.total ? (ef / d.total) * 100 : 0}%` }} />
+                        <span className="h-full bg-madera" style={{ width: `${d.total ? (tr / d.total) * 100 : 0}%` }} />
+                      </span>
+                      <span className="mt-1.5 block truncate text-[12px] text-gris">
+                        {d.cobrados.length} cobros · cerró {d.cierre.por} a las {horaDe(d.cierre.ts)}
+                      </span>
+                    </span>
+                    <span className="text-right">
+                      <span className="block font-medium tabular-nums">{precio(d.total)}</span>
+                      <span className="block text-[12px] text-gris tabular-nums">neto {precio(d.neto)}</span>
+                    </span>
+                  </button>
+                </motion.li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+      <p className="flex items-center gap-4 text-[12px] text-gris">
+        <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-verde" /> Efectivo</span>
+        <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-madera" /> Transferencia</span>
+      </p>
+    </div>
   )
 }

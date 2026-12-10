@@ -1,7 +1,7 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowLeft, ArrowRight, Clock, MapPin, Minus, Plus } from '@phosphor-icons/react'
-import { categorias, duracionTxt, ESTUDIO, faqs, horarios, img, precio, servicios, type CategoriaId } from '../data'
+import { categoriasActivas, serviciosDe, duracionTxt, ESTUDIO, faqs, horarios, img, precio, servicios, type CategoriaId } from '../data'
 import { fechaLarga, isoLocal, proximoLibre, useTurnos } from '../agenda'
 import { Ramita } from '../components/Marca'
 import { Revelar } from '../components/Revelar'
@@ -13,14 +13,45 @@ export function Inicio({ onReservar }: { onReservar: (id: string) => void }) {
       <Servicios onReservar={onReservar} />
       <Espacio />
       <Contacto />
+      <BarraReservaMovil />
     </>
+  )
+}
+
+/* Celular: cuando el botón del héroe sale de pantalla, aparece una barra fija para reservar con el pulgar. */
+function BarraReservaMovil() {
+  const [ver, setVer] = useState(false)
+  useEffect(() => {
+    const f = () => setVer(window.scrollY > window.innerHeight * 0.7)
+    f()
+    window.addEventListener('scroll', f, { passive: true })
+    return () => window.removeEventListener('scroll', f)
+  }, [])
+  return (
+    <AnimatePresence>
+      {ver && (
+        <motion.div
+          initial={{ y: 90 }}
+          animate={{ y: 0 }}
+          exit={{ y: 90 }}
+          transition={{ type: 'spring', stiffness: 320, damping: 32 }}
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-linea bg-papel/95 px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3 backdrop-blur-md md:hidden"
+        >
+          <a href="#reservar" className="btn-primario min-h-[52px] w-full text-[16px]">
+            Reservar turno <ArrowRight size={18} weight="bold" />
+          </a>
+        </motion.div>
+      )}
+    </AnimatePresence>
   )
 }
 
 /* ---------------- Héroe ---------------- */
 function Heroe() {
   const { turnos } = useTurnos()
-  const prox = useMemo(() => proximoLibre(servicios.find((s) => s.id === 'semipermanente')!), [turnos])
+  // el servicio más pedido (o el primero disponible) para el aviso de próximo turno libre
+  const ref = servicios.find((s) => s.id === 'semipermanente' && s.activo) ?? servicios.find((s) => s.activo)
+  const prox = useMemo(() => (ref ? proximoLibre(ref) : null), [turnos, ref])
   const cuando = prox ? (prox.fecha === isoLocal(new Date()) ? 'Hoy' : fechaLarga(prox.fecha)) : null
 
   return (
@@ -80,7 +111,7 @@ function Heroe() {
               <p className="mt-1 font-serif text-[22px] leading-tight">
                 {cuando}, {prox.hora} h
               </p>
-              <p className="text-[13px] text-gris">Esmaltado semipermanente</p>
+              <p className="text-[13px] text-gris">{ref?.nombre}</p>
             </motion.div>
           )}
         </div>
@@ -91,9 +122,12 @@ function Heroe() {
 
 /* ---------------- Servicios ---------------- */
 function Servicios({ onReservar }: { onReservar: (id: string) => void }) {
-  const [cat, setCat] = useState<CategoriaId>('unas')
-  const actual = categorias.find((c) => c.id === cat)!
-  const lista = servicios.filter((s) => s.categoria === cat)
+  const activas = categoriasActivas()
+  const [elegida, setCat] = useState<CategoriaId>('unas')
+  const actual = activas.find((c) => c.id === elegida) ?? activas[0]
+  const cat = actual?.id
+  const lista = cat ? serviciosDe(cat) : []
+  if (!actual) return null
 
   return (
     <section id="servicios" className="border-y border-linea bg-papel">
@@ -109,7 +143,7 @@ function Servicios({ onReservar }: { onReservar: (id: string) => void }) {
         </Revelar>
 
         <div className="no-scrollbar -mx-5 mt-10 flex gap-2 overflow-x-auto px-5 md:mx-0 md:px-0" role="tablist" aria-label="Categorías">
-          {categorias.map((c) => (
+          {activas.map((c) => (
             <button
               key={c.id}
               role="tab"

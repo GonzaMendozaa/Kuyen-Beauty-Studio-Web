@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, type PanInfo } from 'motion/react'
 import { ArrowLeft, ArrowRight, Check, Clock, WhatsappLogo, X } from '@phosphor-icons/react'
-import { categorias, duracionTxt, ESTUDIO, horarios, img, precio, servicios, type CategoriaId, type Profesional, type Servicio } from '../data'
+import { categorias, categoriasActivas, serviciosDe, duracionTxt, ESTUDIO, horarios, img, precio, servicios, type CategoriaId, type Profesional, type Servicio } from '../data'
 import {
   asignarProfesional, desdeIso, diasReservables, fechaLarga, horariosLibres, isoLocal, profesionalesDe, useTurnos, type Turno,
 } from '../agenda'
@@ -228,7 +228,7 @@ function Cabecera({ paso, onAtras }: { paso: number; onAtras: () => void }) {
 }
 
 function Contexto({ servicio, prof, fecha, onCambiar }: { servicio: Servicio; prof: Profesional | null; fecha: string | null; onCambiar: () => void }) {
-  const cat = categorias.find((c) => c.id === servicio.categoria)!
+  const cat = categorias.find((c) => c.id === servicio.categoria) ?? { nombre: 'Servicio', foto: img.general }
   return (
     <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="px-5 sm:px-8">
       <div className="flex items-center gap-3 rounded-xl border border-linea bg-papel p-3 pr-4">
@@ -286,16 +286,17 @@ function BarraAccion({ children, disabled, onClick, type = 'button', cargando }:
 
 /* ---------------- 1. servicio ---------------- */
 function PasoServicio({ elegido, onElegir, onSeguir }: { elegido: string | null; onElegir: (id: string) => void; onSeguir: () => void }) {
-  const [cat, setCat] = useState<CategoriaId>(() => servicios.find((s) => s.id === elegido)?.categoria ?? 'unas')
-  const lista = servicios.filter((s) => s.categoria === cat)
+  const activas = categoriasActivas()
+  const [cat, setCat] = useState<CategoriaId>(() => servicios.find((s) => s.id === elegido)?.categoria ?? activas[0]?.id ?? '')
+  const lista = serviciosDe(cat)
   const s = servicios.find((x) => x.id === elegido)
-  const fotoCat = categorias.find((c) => c.id === cat)!.foto
+  const fotoCat = categorias.find((c) => c.id === cat)?.foto ?? img.general
 
   return (
     <>
       <Titulo sub="Tocá un servicio para ver el detalle.">Elegí tu servicio</Titulo>
       <div className="no-scrollbar mt-5 flex gap-2 overflow-x-auto px-5 sm:px-8" role="tablist">
-        {categorias.map((c) => (
+        {activas.map((c) => (
           <button
             key={c.id}
             role="tab"

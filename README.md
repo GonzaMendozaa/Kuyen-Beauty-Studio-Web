@@ -13,16 +13,20 @@ Sitio del centro de estética Küyen (Villa Luzuriaga, Buenos Aires) con sistema
 
 La web de clientas y el panel son **dos aplicaciones con links distintos** que comparten el mismo código y datos. La landing no muestra nada de gestión.
 
-- **Ingreso con cuenta propia** (email y contraseña). El rol de la cuenta define qué se ve: administración ve Agenda, Caja y Equipo; una profesional, solo su agenda.
+- **Ingreso con cuenta propia** (email y contraseña). El rol de la cuenta define qué se ve: administración ve Agenda, Caja, Servicios y Equipo; una profesional, solo su agenda.
 - **Alta de personal desde Equipo**: la administración carga a la profesional y el panel le genera el usuario (a partir del nombre) y una contraseña; se muestran una sola vez con un botón para copiar el mensaje y enviárselo. Desde Editar se puede restablecer la contraseña.
 - Cuentas de prueba: `admin@kuyen.com`, `lucia@kuyen.com` (y sofia, valentina, camila). Contraseña: `kuyen2026`.
 
 - **Agenda**: día por día, una columna por profesional con cada turno (clienta, servicio, horario), línea de "ahora", resumen del día (turnos, facturación estimada, próximo turno) y detalle del turno con WhatsApp de la clienta y cancelación.
 - **Disponibilidad de la semana**: cuánto de su jornada tiene ocupada cada profesional, día por día.
-- **Caja**: cobrar cada turno (monto, medio de pago, propina) o marcarlo ausente; totales por medio de pago; liquidación con la comisión de cada profesional y neto del estudio; **cierre del día** que bloquea los cobros y deja un resumen para copiar.
+- **Caja**: cobro en un toque con el servicio que eligió la clienta. Si durante el turno se sumó algo, se agrega con los extras frecuentes de la categoría o uno libre, y se puede ajustar el precio. Botones grandes de Efectivo y Transferencia (y "otro medio"), propina opcional, "no vino". Totales por medio de pago, liquidación con la comisión de cada profesional y neto del estudio.
+- **Cierre de caja**: animación de "Caja cerrada", exportación a CSV (abre en Excel o Google Sheets) y resumen para copiar.
+- **Historial de caja**: cajas cerradas por mes, con recaudado, comisiones, neto, promedio diario, efectivo y transferencia; exportación del mes completo.
+- **Servicios**: categorías (uñas, faciales, peluquería, podología…) y servicios editables: nombre, foto, descripción, duración, precio, precio "desde" y extras frecuentes. Pausar oculta de la web sin borrar el historial.
+- **Pensado para el celular**: pestañas abajo, agenda en lista, formularios como hojas que se deslizan desde abajo.
 - **Equipo (ABM)**: alta, edición y baja de profesionales con foto, especialidad, servicios que hace, días que trabaja y % de comisión. Lo que se cambia acá se refleja al instante en la reserva.
 
-Hoy no tiene login (prototipo); en producción va con Supabase Auth.
+El ingreso es simulado en el navegador (prototipo); en producción va con Supabase Auth.
 
 La disponibilidad se calcula según el horario de atención y la duración de cada servicio, sin superponer turnos.
 
@@ -49,17 +53,17 @@ npm run preview:single # un index.html autocontenido por app (previews)
 
 ## Dónde se edita cada cosa
 
-- `src/data.ts`: servicios, precios, duraciones, horarios, preguntas frecuentes, número de WhatsApp.
+- `src/data.ts`: catálogo inicial (luego se edita desde el panel), horarios, preguntas frecuentes, número de WhatsApp.
 - `src/agenda.ts`: almacén de turnos y equipo, disponibilidad por profesional y agenda de ejemplo.
 - `src/pages/`: web de clientas (Inicio, Reservar, MisTurnos).
-- `src/panel/`: panel del estudio (ingreso por rol, Agenda, Caja, Equipo).
+- `src/panel/`: panel del estudio (ingreso por rol, Agenda, Caja con historial, Servicios, Equipo).
 - `src/components/`: navegación, pie, marca (isotipo y logotipo en SVG).
 - `src/assets/img/`: fotos recortadas del moodboard de marca (provisorias).
 
 ## Próximos pasos
 
 - Backend real para la agenda (por ejemplo Supabase o Firebase) para que los turnos sean compartidos entre clientas y el estudio.
-- Panel del estudio: login, bloquear horarios, cargar turnos a mano y editar servicios y precios.
+- Panel del estudio: bloquear horarios y cargar turnos a mano.
 - Recordatorio automático por WhatsApp o email.
 - Reemplazar fotos provisorias por fotos reales del local y precios reales.
 

@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useDragControls } from 'motion/react'
 import {
-  CalendarBlank, CashRegister, Check, Copy, SignOut, CaretLeft, CaretRight, Camera, Phone, Plus, UsersThree, X,
+  CalendarBlank, CashRegister, Check, Copy, SignOut, CaretLeft, CaretRight, Camera, Phone, Plus, Sparkle, UsersThree, X,
 } from '@phosphor-icons/react'
 import { categorias, duracionTxt, fotoDeCategoria, horarios, precio, servicios, type CategoriaId, type Profesional } from '../data'
 import { type SesionPanel, emailEnUso, hashClave, aHora, aMin, duracionDe, fechaLarga, isoLocal, nuevoId, ocupacion, sumarDias, useAgenda, type Turno } from '../agenda'
 import { Isotipo } from '../components/Marca'
 import { Caja } from './Caja'
+import { Servicios } from './Servicios'
 
 /* Panel del estudio: agenda del día por profesional, disponibilidad semanal y ABM del equipo.
    En producción va detrás de Supabase Auth (ver docs/stack-recomendado.md). */
 
-type Vista = 'agenda' | 'caja' | 'equipo'
+type Vista = 'agenda' | 'caja' | 'equipo' | 'servicios'
 const EASE = [0.16, 1, 0.3, 1] as const
 const DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
 
@@ -20,6 +21,13 @@ export type Sesion = SesionPanel
 export function Admin({ sesion, onSalir }: { sesion: Sesion; onSalir: () => void }) {
   const [vista, setVista] = useState<Vista>('agenda')
   const esDuena = sesion.rol === 'duena'
+  const secciones = (
+    [['agenda', esDuena ? 'Agenda' : 'Mi agenda', CalendarBlank], ['caja', 'Caja', CashRegister], ['servicios', 'Servicios', Sparkle], ['equipo', 'Equipo', UsersThree]] as const
+  ).filter(([id]) => esDuena || id === 'agenda')
+  const ir = (v: Vista) => {
+    setVista(v)
+    window.scrollTo({ top: 0 })
+  }
   return (
     <div className="min-h-[100dvh] bg-hueso">
       <header className="sticky top-0 z-30 border-b border-linea bg-papel/90 backdrop-blur-md">
@@ -31,20 +39,17 @@ export function Admin({ sesion, onSalir }: { sesion: Sesion; onSalir: () => void
               <p className="text-[11px] text-gris">Panel del estudio</p>
             </div>
           </div>
-          <nav className="flex rounded-lg border border-linea bg-hueso p-1" aria-label="Secciones del panel">
-            {([['agenda', esDuena ? 'Agenda' : 'Mi agenda', CalendarBlank], ['caja', 'Caja', CashRegister], ['equipo', 'Equipo', UsersThree]] as const)
-              .filter(([id]) => esDuena || id === 'agenda')
-              .map(([id, label, Icono]) => (
+          <nav className="hidden rounded-lg border border-linea bg-hueso p-1 sm:flex" aria-label="Secciones del panel">
+            {secciones.map(([id, label, Icono]) => (
               <button
                 key={id}
-                onClick={() => setVista(id)}
+                onClick={() => ir(id)}
                 aria-current={vista === id ? 'page' : undefined}
-                className={`relative flex min-h-[38px] items-center gap-2 rounded-md px-3 text-[14px] sm:px-4 ${vista === id ? 'text-papel' : 'text-gris hover:text-tinta'}`}
+                className={`relative flex min-h-[38px] items-center gap-2 rounded-md px-3 text-[14px] lg:px-4 ${vista === id ? 'text-papel' : 'text-gris hover:text-tinta'}`}
               >
                 {vista === id && <motion.span layoutId="vista-admin" className="absolute inset-0 rounded-md bg-verde" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}
                 <Icono size={16} weight="bold" className="relative" />
-                <span className="relative hidden sm:inline">{label}</span>
-                <span className="sr-only sm:hidden">{label}</span>
+                <span className="relative">{label}</span>
               </button>
             ))}
           </nav>
@@ -59,13 +64,33 @@ export function Admin({ sesion, onSalir }: { sesion: Sesion; onSalir: () => void
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-[1400px] px-4 pb-20 pt-6 md:px-8 md:pt-8">
+      <main className={`mx-auto max-w-[1400px] px-4 pt-5 md:px-8 md:pt-8 ${secciones.length > 1 ? 'pb-28 sm:pb-20' : 'pb-20'}`}>
         <AnimatePresence mode="wait">
           <motion.div key={vista} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3, ease: EASE }}>
-            {vista === 'agenda' || !esDuena ? <Agenda sesion={sesion} /> : vista === 'caja' ? <Caja quien={sesion.nombre} /> : <Equipo />}
+            {vista === 'agenda' || !esDuena ? <Agenda sesion={sesion} /> : vista === 'caja' ? <Caja quien={sesion.nombre} /> : vista === 'servicios' ? <Servicios /> : <Equipo />}
           </motion.div>
         </AnimatePresence>
       </main>
+
+      {/* Celular: pestañas abajo, al alcance del pulgar */}
+      {secciones.length > 1 && (
+        <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-linea bg-papel/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden" aria-label="Secciones del panel">
+          <div className="grid" style={{ gridTemplateColumns: `repeat(${secciones.length}, minmax(0, 1fr))` }}>
+            {secciones.map(([id, label, Icono]) => (
+              <button
+                key={id}
+                onClick={() => ir(id)}
+                aria-current={vista === id ? 'page' : undefined}
+                className={`relative flex min-h-[60px] flex-col items-center justify-center gap-1 text-[11px] ${vista === id ? 'text-verde' : 'text-gris'}`}
+              >
+                {vista === id && <motion.span layoutId="vista-movil" className="absolute top-0 h-[3px] w-10 rounded-b-full bg-verde" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+                <Icono size={22} weight={vista === id ? 'fill' : 'regular'} />
+                {label}
+              </button>
+            ))}
+          </div>
+        </nav>
+      )}
     </div>
   )
 }
@@ -82,6 +107,7 @@ function Agenda({ sesion }: { sesion: Sesion }) {
   const [fecha, setFecha] = useState(hoy)
   const [abierto, setAbierto] = useState<Turno | null>(null)
   const [filtro, setFiltro] = useState<string | null>(null)
+  const celular = useCelular()
 
   const h = horarios[desdeDia(fecha)]
   const delDia = turnos.filter((t) => t.fecha === fecha && t.estado === 'confirmado' && (esDuena || t.profesionalId === sesion.profId))
@@ -123,7 +149,7 @@ function Agenda({ sesion }: { sesion: Sesion }) {
         <Dato titulo="Próximo turno" valor={proximo ? `${proximo.hora} h` : '—'} detalle={proximo ? proximo.nombre : fecha === hoy ? 'No quedan turnos hoy' : 'Solo se muestra para hoy'} />
       </div>
 
-      <Semana desde={fecha} onDia={setFecha} soloId={esDuena ? null : sesion.profId ?? null} />
+      {!celular && <Semana desde={fecha} onDia={setFecha} soloId={esDuena ? null : sesion.profId ?? null} />}
 
       {/* Filtro por profesional */}
       {trabajan.length > 1 && (
@@ -143,8 +169,15 @@ function Agenda({ sesion }: { sesion: Sesion }) {
       ) : columnas.length === 0 ? (
         <Vacio texto="Nadie del equipo trabaja este día. Podés cambiar los días de cada profesional en Equipo." />
       ) : (
-        <GrillaDia fecha={fecha} abre={aMin(h.abre)} cierra={aMin(h.cierra)} columnas={columnas} turnos={delDia} onAbrir={setAbierto} />
+        celular ? (
+          <ListaDia turnos={delDia.filter((t) => !filtro || t.profesionalId === filtro)} hoy={fecha === hoy} onAbrir={setAbierto} />
+        ) : (
+          <GrillaDia fecha={fecha} abre={aMin(h.abre)} cierra={aMin(h.cierra)} columnas={columnas} turnos={delDia} onAbrir={setAbierto} />
+        )
       )}
+
+      {/* en celular, primero los turnos del día y después la semana */}
+      {celular && <Semana desde={fecha} onDia={setFecha} soloId={esDuena ? null : sesion.profId ?? null} />}
 
       <AnimatePresence>
         {abierto && (
@@ -159,6 +192,45 @@ function Agenda({ sesion }: { sesion: Sesion }) {
         )}
       </AnimatePresence>
     </div>
+  )
+}
+
+/** Celular: la agenda del día como lista por hora, más fácil de leer con el pulgar que una grilla. */
+function ListaDia({ turnos, hoy, onAbrir }: { turnos: Turno[]; hoy: boolean; onAbrir: (t: Turno) => void }) {
+  const { personal } = useAgenda()
+  const ahora = new Date().getHours() * 60 + new Date().getMinutes()
+  const orden = [...turnos].sort((a, b) => a.hora.localeCompare(b.hora))
+  if (!orden.length) return <Vacio texto="No hay turnos este día." />
+  return (
+    <ul className="grid gap-2">
+      {orden.map((t, i) => {
+        const s = servicios.find((x) => x.id === t.servicioId)
+        const p = personal.find((x) => x.id === t.profesionalId)
+        const fin = aMin(t.hora) + duracionDe(t)
+        const pasado = hoy && fin <= ahora
+        const enCurso = hoy && aMin(t.hora) <= ahora && ahora < fin
+        return (
+          <motion.li key={t.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 10) * 0.03 }}>
+            <button
+              onClick={() => onAbrir(t)}
+              className={`grid w-full grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border bg-papel px-3 py-3 text-left active:scale-[0.99] ${enCurso ? 'border-verde' : 'border-linea'} ${pasado ? 'opacity-60' : ''}`}
+            >
+              <span className="leading-tight">
+                <span className="block font-serif text-[22px] tabular-nums">{t.hora}</span>
+                <span className="block text-[11px] text-gris">{aHora(fin)}</span>
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate font-medium">{t.nombre}</span>
+                <span className="block truncate text-[13px] text-gris">{s?.nombre ?? 'Servicio'}</span>
+                {enCurso && <span className="mt-1 inline-block rounded-full bg-salvia px-2 py-0.5 text-[11px] text-salvia-tx">En curso</span>}
+                {t.cobro && <span className="mt-1 inline-block rounded-full bg-hueso px-2 py-0.5 text-[11px] text-gris">Cobrado</span>}
+              </span>
+              {p && <img src={p.foto} alt={p.nombre} title={p.nombre} className="h-9 w-9 rounded-full object-cover" />}
+            </button>
+          </motion.li>
+        )
+      })}
+    </ul>
   )
 }
 
@@ -406,11 +478,31 @@ function DetalleTurno({ turno, onCerrar, onCancelar }: { turno: Turno; onCerrar:
   )
 }
 
+/** true en pantallas chicas: los paneles salen desde abajo como hojas, como en una app. */
+export function useCelular() {
+  const q = '(max-width: 639px)'
+  const [m, setM] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(q)
+    const f = () => setM(mq.matches)
+    mq.addEventListener('change', f)
+    return () => mq.removeEventListener('change', f)
+  }, [])
+  return m
+}
+
 export function Panel({ titulo, onCerrar, children }: { titulo: string; onCerrar: () => void; children: React.ReactNode }) {
+  const celular = useCelular()
+  const arrastre = useDragControls()
   useEffect(() => {
     const f = (e: KeyboardEvent) => e.key === 'Escape' && onCerrar()
     window.addEventListener('keydown', f)
-    return () => window.removeEventListener('keydown', f)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', f)
+      document.body.style.overflow = prev
+    }
   }, [onCerrar])
   return (
     <>
@@ -419,17 +511,33 @@ export function Panel({ titulo, onCerrar, children }: { titulo: string; onCerrar
         role="dialog"
         aria-modal="true"
         aria-label={titulo}
-        initial={{ x: '100%' }}
-        animate={{ x: 0 }}
-        exit={{ x: '100%' }}
-        transition={{ type: 'spring', stiffness: 300, damping: 34 }}
-        className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[460px] flex-col bg-papel shadow-[-20px_0_60px_-30px_rgba(35,41,31,0.35)]"
+        initial={celular ? { y: '100%' } : { x: '100%' }}
+        animate={celular ? { y: 0 } : { x: 0 }}
+        exit={celular ? { y: '100%' } : { x: '100%' }}
+        transition={{ type: 'spring', stiffness: 320, damping: 34 }}
+        drag={celular ? 'y' : false}
+        dragControls={arrastre}
+        dragListener={false}
+        dragConstraints={{ top: 0, bottom: 0 }}
+        dragElastic={{ top: 0, bottom: 0.6 }}
+        onDragEnd={(_, info) => {
+          if (info.offset.y > 120 || info.velocity.y > 600) onCerrar()
+        }}
+        className={
+          celular
+            ? 'fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-2xl bg-papel pb-[env(safe-area-inset-bottom)] shadow-[0_-20px_60px_-30px_rgba(35,41,31,0.35)]'
+            : 'fixed inset-y-0 right-0 z-50 flex w-full max-w-[460px] flex-col bg-papel shadow-[-20px_0_60px_-30px_rgba(35,41,31,0.35)]'
+        }
       >
-        <div className="flex items-center justify-between border-b border-linea px-6 py-4">
+        {/* la manija y la cabecera permiten cerrar deslizando hacia abajo */}
+        <div onPointerDown={(e) => celular && arrastre.start(e)} className="shrink-0 touch-none">
+          {celular && <span className="mx-auto mt-2.5 block h-1 w-10 rounded-full bg-linea" aria-hidden="true" />}
+        <div className="flex items-center justify-between border-b border-linea px-5 py-3 sm:px-6 sm:py-4">
           <p className="font-medium">{titulo}</p>
           <button onClick={onCerrar} className="grid h-10 w-10 place-items-center rounded-full hover:bg-hueso" aria-label="Cerrar"><X size={18} weight="bold" /></button>
         </div>
-        <div className="flex-1 overflow-y-auto px-6 py-6">{children}</div>
+        </div>
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6 sm:py-6">{children}</div>
       </motion.aside>
     </>
   )
@@ -557,7 +665,7 @@ export interface Credenciales {
 }
 
 /** Reduce la foto a 480px de lado mayor y la guarda como JPEG embebido. */
-function leerFoto(file: File): Promise<string> {
+export function leerFoto(file: File): Promise<string> {
   return new Promise((ok, mal) => {
     const url = URL.createObjectURL(file)
     const im = new Image()
@@ -756,7 +864,7 @@ function FormProfesional({ inicial, onCerrar, onCredenciales }: { inicial: Profe
           </p>
         </fieldset>
 
-        <div className="sticky bottom-0 -mx-6 grid gap-2 border-t border-linea bg-papel px-6 pb-2 pt-4">
+        <div className="sticky bottom-0 -mx-5 grid gap-2 border-t border-linea bg-papel px-5 pb-2 pt-4 sm:-mx-6 sm:px-6">
           <button type="submit" className="btn-primario">{inicial ? 'Guardar cambios' : 'Agregar al equipo'}</button>
           <button type="button" className="min-h-[44px] text-[14px] text-gris hover:text-tinta" onClick={onCerrar}>Cancelar</button>
         </div>
