@@ -5,9 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build --outDir dist/web && VITE_APP=panel vite build --outDir dist/panel",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "dev:panel": "VITE_APP=panel vite --port 5174",
+    "preview:single": "SINGLE=1 vite build --outDir dist-single/web && SINGLE=1 VITE_APP=panel vite build --outDir dist-single/panel"
   },
   "dependencies": {
     "@fontsource-variable/outfit": "^5.3.1",

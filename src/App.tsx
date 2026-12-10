@@ -5,10 +5,9 @@ import { Pie } from './components/Pie'
 import { Inicio } from './pages/Inicio'
 import { Reservar } from './pages/Reservar'
 import { MisTurnos } from './pages/MisTurnos'
-import { Admin } from './pages/Admin'
 
-export type Ruta = 'inicio' | 'reservar' | 'mis-turnos' | 'admin'
-const RUTAS: Ruta[] = ['inicio', 'reservar', 'mis-turnos', 'admin']
+export type Ruta = 'inicio' | 'reservar' | 'mis-turnos'
+const RUTAS: Ruta[] = ['inicio', 'reservar', 'mis-turnos']
 
 // Rutas por hash simple (#reservar) para que funcione en cualquier hosting estático.
 // Un hash que no es ruta (#servicios, #contacto) es un ancla dentro del inicio.
@@ -43,7 +42,7 @@ export default function App() {
 
   return (
     <div className="grano flex min-h-[100dvh] flex-col">
-      {ruta !== 'reservar' && ruta !== 'admin' && <Nav ruta={ruta} />}
+      {ruta !== 'reservar' && <Nav ruta={ruta} />}
       <main className="flex-1">
         <AnimatePresence mode="wait">
           <motion.div
@@ -58,11 +57,10 @@ export default function App() {
               <Reservar servicioInicial={servicioInicial} onListo={() => setServicioInicial(null)} />
             )}
             {ruta === 'mis-turnos' && <MisTurnos />}
-            {ruta === 'admin' && <Admin />}
           </motion.div>
         </AnimatePresence>
       </main>
-      {ruta !== 'reservar' && ruta !== 'admin' && <Pie />}
+      {ruta !== 'reservar' && <Pie />}
     </div>
   )
 }

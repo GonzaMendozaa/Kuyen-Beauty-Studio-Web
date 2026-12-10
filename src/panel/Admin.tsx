@@ -1,21 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  ArrowSquareOut, CalendarBlank, CaretLeft, CaretRight, Camera, Phone, Plus, UsersThree, X,
+  CalendarBlank, CashRegister, SignOut, CaretLeft, CaretRight, Camera, Phone, Plus, UsersThree, X,
 } from '@phosphor-icons/react'
 import { categorias, duracionTxt, fotoDeCategoria, horarios, precio, servicios, type CategoriaId, type Profesional } from '../data'
 import { aHora, aMin, duracionDe, fechaLarga, isoLocal, nuevoId, ocupacion, sumarDias, useAgenda, type Turno } from '../agenda'
 import { Isotipo } from '../components/Marca'
+import { Caja } from './Caja'
 
 /* Panel del estudio: agenda del día por profesional, disponibilidad semanal y ABM del equipo.
    En producción va detrás de Supabase Auth (ver docs/stack-recomendado.md). */
 
-type Vista = 'agenda' | 'equipo'
+type Vista = 'agenda' | 'caja' | 'equipo'
 const EASE = [0.16, 1, 0.3, 1] as const
 const DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
 
-export function Admin() {
+export interface Sesion {
+  rol: 'duena' | 'profesional'
+  nombre: string
+  profId?: string
+}
+
+export function Admin({ sesion, onSalir }: { sesion: Sesion; onSalir: () => void }) {
   const [vista, setVista] = useState<Vista>('agenda')
+  const esDuena = sesion.rol === 'duena'
   return (
     <div className="min-h-[100dvh] bg-hueso">
       <header className="sticky top-0 z-30 border-b border-linea bg-papel/90 backdrop-blur-md">
@@ -28,7 +36,9 @@ export function Admin() {
             </div>
           </div>
           <nav className="flex rounded-lg border border-linea bg-hueso p-1" aria-label="Secciones del panel">
-            {([['agenda', 'Agenda', CalendarBlank], ['equipo', 'Equipo', UsersThree]] as const).map(([id, label, Icono]) => (
+            {([['agenda', esDuena ? 'Agenda' : 'Mi agenda', CalendarBlank], ['caja', 'Caja', CashRegister], ['equipo', 'Equipo', UsersThree]] as const)
+              .filter(([id]) => esDuena || id === 'agenda')
+              .map(([id, label, Icono]) => (
               <button
                 key={id}
                 onClick={() => setVista(id)}
@@ -37,19 +47,26 @@ export function Admin() {
               >
                 {vista === id && <motion.span layoutId="vista-admin" className="absolute inset-0 rounded-md bg-verde" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}
                 <Icono size={16} weight="bold" className="relative" />
-                <span className="relative">{label}</span>
+                <span className="relative hidden sm:inline">{label}</span>
+                <span className="sr-only sm:hidden">{label}</span>
               </button>
             ))}
           </nav>
-          <a href="#inicio" className="hidden items-center gap-1.5 text-[14px] text-gris hover:text-tinta sm:flex">
-            Ver web <ArrowSquareOut size={15} weight="bold" />
-          </a>
+          <div className="flex items-center gap-3">
+            <div className="hidden text-right leading-tight sm:block">
+              <p className="text-[14px] font-medium">{sesion.nombre}</p>
+              <p className="text-[12px] text-gris">{esDuena ? 'Administradora' : 'Profesional'}</p>
+            </div>
+            <button onClick={onSalir} className="flex min-h-[40px] items-center gap-1.5 rounded-md px-2 text-[14px] text-gris hover:text-tinta" aria-label="Cerrar sesión">
+              <SignOut size={18} weight="bold" /> <span className="hidden md:inline">Salir</span>
+            </button>
+          </div>
         </div>
       </header>
       <main className="mx-auto max-w-[1400px] px-4 pb-20 pt-6 md:px-8 md:pt-8">
         <AnimatePresence mode="wait">
           <motion.div key={vista} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3, ease: EASE }}>
-            {vista === 'agenda' ? <Agenda /> : <Equipo />}
+            {vista === 'agenda' || !esDuena ? <Agenda sesion={sesion} /> : vista === 'caja' ? <Caja quien={sesion.nombre} /> : <Equipo />}
           </motion.div>
         </AnimatePresence>
       </main>
@@ -60,15 +77,18 @@ export function Admin() {
 /* ======================= AGENDA ======================= */
 const ALTO_30 = 44 // px por cada media hora
 
-function Agenda() {
-  const { turnos, activos, cancelar } = useAgenda()
+function Agenda({ sesion }: { sesion: Sesion }) {
+  const { turnos, activos: todas, cancelar } = useAgenda()
+  const esDuena = sesion.rol === 'duena'
+  // una profesional solo ve su propia agenda
+  const activos = esDuena ? todas : todas.filter((p) => p.id === sesion.profId)
   const hoy = isoLocal(new Date())
   const [fecha, setFecha] = useState(hoy)
   const [abierto, setAbierto] = useState<Turno | null>(null)
   const [filtro, setFiltro] = useState<string | null>(null)
 
   const h = horarios[desdeDia(fecha)]
-  const delDia = turnos.filter((t) => t.fecha === fecha && t.estado === 'confirmado')
+  const delDia = turnos.filter((t) => t.fecha === fecha && t.estado === 'confirmado' && (esDuena || t.profesionalId === sesion.profId))
   const trabajan = activos.filter((p) => p.dias.includes(desdeDia(fecha)))
   const columnas = filtro ? trabajan.filter((p) => p.id === filtro) : trabajan
   const facturacion = delDia.reduce((acc, t) => acc + (servicios.find((s) => s.id === t.servicioId)?.precio ?? 0), 0)
@@ -93,12 +113,21 @@ function Agenda() {
       {/* Resumen */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Dato titulo="Turnos del día" valor={String(delDia.length)} />
-        <Dato titulo="Profesionales trabajando" valor={`${trabajan.length} de ${activos.length}`} />
-        <Dato titulo="Facturación estimada" valor={precio(facturacion)} />
+        {esDuena ? (
+          <>
+            <Dato titulo="Profesionales trabajando" valor={`${trabajan.length} de ${activos.length}`} />
+            <Dato titulo="Facturación estimada" valor={precio(facturacion)} />
+          </>
+        ) : (
+          <>
+            <Dato titulo="Horas reservadas" valor={duracionTxt(delDia.reduce((a, t) => a + duracionDe(t), 0))} />
+            <Dato titulo="Trabajás este día" valor={trabajan.length ? 'Sí' : 'No'} />
+          </>
+        )}
         <Dato titulo="Próximo turno" valor={proximo ? `${proximo.hora} h` : '—'} detalle={proximo ? proximo.nombre : fecha === hoy ? 'No quedan turnos hoy' : 'Solo se muestra para hoy'} />
       </div>
 
-      <Semana desde={fecha} onDia={setFecha} />
+      <Semana desde={fecha} onDia={setFecha} soloId={esDuena ? null : sesion.profId ?? null} />
 
       {/* Filtro por profesional */}
       {trabajan.length > 1 && (
@@ -142,7 +171,7 @@ const desdeDia = (iso: string) => {
   return new Date(y, m - 1, d).getDay()
 }
 
-function Dato({ titulo, valor, detalle }: { titulo: string; valor: string; detalle?: string }) {
+export function Dato({ titulo, valor, detalle }: { titulo: string; valor: string; detalle?: string }) {
   return (
     <div className="rounded-xl border border-linea bg-papel p-4">
       <p className="text-[13px] text-gris">{titulo}</p>
@@ -152,7 +181,7 @@ function Dato({ titulo, valor, detalle }: { titulo: string; valor: string; detal
   )
 }
 
-function Chip({ activo, onClick, children }: { activo: boolean; onClick: () => void; children: React.ReactNode }) {
+export function Chip({ activo, onClick, children }: { activo: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
       type="button"
@@ -165,13 +194,14 @@ function Chip({ activo, onClick, children }: { activo: boolean; onClick: () => v
   )
 }
 
-function Vacio({ texto }: { texto: string }) {
+export function Vacio({ texto }: { texto: string }) {
   return <p className="rounded-xl border border-dashed border-linea p-10 text-center text-gris">{texto}</p>
 }
 
 /** Disponibilidad de la semana: ocupación por profesional y día. */
-function Semana({ desde, onDia }: { desde: string; onDia: (f: string) => void }) {
-  const { activos, turnos } = useAgenda()
+function Semana({ desde, onDia, soloId }: { desde: string; onDia: (f: string) => void; soloId: string | null }) {
+  const { activos: todas, turnos } = useAgenda()
+  const activos = soloId ? todas.filter((p) => p.id === soloId) : todas
   // la semana arranca el lunes de la fecha elegida
   const lunes = sumarDias(desde, -((desdeDia(desde) + 6) % 7))
   const dias = Array.from({ length: 7 }, (_, i) => sumarDias(lunes, i))
@@ -380,7 +410,7 @@ function DetalleTurno({ turno, onCerrar, onCancelar }: { turno: Turno; onCerrar:
   )
 }
 
-function Panel({ titulo, onCerrar, children }: { titulo: string; onCerrar: () => void; children: React.ReactNode }) {
+export function Panel({ titulo, onCerrar, children }: { titulo: string; onCerrar: () => void; children: React.ReactNode }) {
   useEffect(() => {
     const f = (e: KeyboardEvent) => e.key === 'Escape' && onCerrar()
     window.addEventListener('keydown', f)
@@ -466,7 +496,7 @@ function Equipo() {
                     <p className="mt-2 text-[13px] text-gris">
                       {[1, 2, 3, 4, 5, 6, 0].filter((d) => p.dias.includes(d)).map((d) => DIAS_CORTOS[d]).join(' · ') || 'Sin días asignados'}
                     </p>
-                    <p className="text-[13px] text-gris">{proximos} turnos próximos</p>
+                    <p className="text-[13px] text-gris">{proximos} turnos próximos · comisión {p.comision ?? 40}%</p>
                     <div className="mt-auto flex gap-4 pt-3 text-[14px]">
                       <button className="min-h-[40px] font-medium text-verde hover:underline" onClick={() => setEditando(p)}>Editar</button>
                       {p.activo ? (
@@ -513,7 +543,7 @@ function leerFoto(file: File): Promise<string> {
 function FormProfesional({ inicial, onCerrar }: { inicial: Profesional | null; onCerrar: () => void }) {
   const { guardarProfesional } = useAgenda()
   const [p, setP] = useState<Profesional>(
-    () => inicial ?? { id: nuevoId(), nombre: '', rol: '', categorias: [], foto: '', dias: [1, 2, 3, 4, 5], activo: true },
+    () => inicial ?? { id: nuevoId(), nombre: '', rol: '', categorias: [], foto: '', dias: [1, 2, 3, 4, 5], activo: true, comision: 40 },
   )
   const [tocado, setTocado] = useState(false)
   const [errFoto, setErrFoto] = useState<string | null>(null)
@@ -521,8 +551,9 @@ function FormProfesional({ inicial, onCerrar }: { inicial: Profesional | null; o
     nombre: p.nombre.trim().length < 2 ? 'Escribí el nombre.' : null,
     categorias: p.categorias.length === 0 ? 'Elegí al menos un tipo de servicio.' : null,
     dias: p.dias.length === 0 ? 'Elegí al menos un día.' : null,
+    comision: p.comision === undefined || p.comision < 0 || p.comision > 100 || Number.isNaN(p.comision) ? 'Entre 0 y 100.' : null,
   }
-  const valido = !errores.nombre && !errores.categorias && !errores.dias
+  const valido = !errores.nombre && !errores.categorias && !errores.dias && !errores.comision
   const foto = p.foto || fotoDeCategoria(p.categorias[0])
   const serviciosQueHace = useMemo(() => servicios.filter((s) => p.categorias.includes(s.categoria)).length, [p.categorias])
 
@@ -587,6 +618,24 @@ function FormProfesional({ inicial, onCerrar }: { inicial: Profesional | null; o
             {tocado && errores.categorias ? errores.categorias : `Va a aparecer en ${serviciosQueHace} servicios.`}
           </p>
         </fieldset>
+
+        <div className="grid gap-2">
+          <label htmlFor="p-comision" className="text-[14px] font-medium">Comisión</label>
+          <div className="flex items-center gap-3">
+            <input
+              id="p-comision"
+              className="campo w-28 text-right"
+              inputMode="numeric"
+              value={p.comision ?? ''}
+              onChange={(e) => setP({ ...p, comision: e.target.value === '' ? undefined : Number(e.target.value.replace(/\D/g, '')) })}
+              aria-invalid={tocado && !!errores.comision}
+            />
+            <span className="text-gris">% de lo que cobra</span>
+          </div>
+          <p className={`text-[13px] ${tocado && errores.comision ? 'text-rojo' : 'text-gris'}`}>
+            {tocado && errores.comision ? errores.comision : 'Se usa en el cierre de caja. Las propinas van enteras a la profesional.'}
+          </p>
+        </div>
 
         <fieldset className="grid gap-2">
           <legend className="mb-2 text-[14px] font-medium">Días que trabaja</legend>

@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import { DIAS_RESERVABLES, PASO_MINUTOS, horarios, profesionalesIniciales, servicios, type Profesional, type Servicio } from './data'
+import { COMISION_POR_DEFECTO, DIAS_RESERVABLES, PASO_MINUTOS, horarios, profesionalesIniciales, servicios, type MedioPago, type Profesional, type Servicio } from './data'
 
 /* Agenda del estudio: turnos + personal en un único almacén.
    Hoy persiste en localStorage; en producción estas funciones pasan a Supabase
@@ -19,11 +19,29 @@ export interface Turno {
   estado: 'confirmado' | 'cancelado'
   /** web = reservado por la clienta en este dispositivo; demo = agenda de ejemplo; estudio = cargado por el equipo */
   origen?: 'web' | 'demo' | 'estudio'
+  /** cobro registrado en caja */
+  cobro?: Cobro
+  /** la clienta no vino */
+  ausente?: boolean
+}
+
+export interface Cobro {
+  monto: number
+  medio: MedioPago
+  propina: number
+  ts: number
+}
+
+export interface Cierre {
+  ts: number
+  por: string
 }
 
 const K_TURNOS = 'kuyen.turnos.v1'
 const K_PERSONAL = 'kuyen.personal.v1'
 const K_DEMO = 'kuyen.demo.v1'
+const K_CIERRES = 'kuyen.cierres.v1'
+const K_COBROS_DEMO = 'kuyen.cobros-demo.v1'
 
 /* ---------- fechas locales (sin toISOString) ---------- */
 export const pad = (n: number) => String(n).padStart(2, '0')
@@ -71,6 +89,7 @@ function escribir(k: string, v: unknown) {
 interface Estado {
   turnos: Turno[]
   personal: Profesional[]
+  cierres: Record<string, Cierre>
 }
 
 let estado: Estado = {
@@ -79,13 +98,16 @@ let estado: Estado = {
     ...p,
     dias: p.dias ?? [1, 2, 3, 4, 5, 6],
     activo: p.activo ?? true,
+    comision: p.comision ?? COMISION_POR_DEFECTO,
   })),
+  cierres: leer<Record<string, Cierre>>(K_CIERRES, {}),
 }
 const oyentes = new Set<() => void>()
 function set(n: Partial<Estado>) {
   estado = { ...estado, ...n }
   if (n.turnos) escribir(K_TURNOS, estado.turnos)
   if (n.personal) escribir(K_PERSONAL, estado.personal)
+  if (n.cierres) escribir(K_CIERRES, estado.cierres)
   oyentes.forEach((f) => f())
 }
 const suscribir = (f: () => void) => {
@@ -116,6 +138,17 @@ export function useAgenda() {
   const cambiarActivo = useCallback((id: string, activo: boolean) => {
     set({ personal: estado.personal.map((x) => (x.id === id ? { ...x, activo } : x)) })
   }, [])
+  const editarTurno = useCallback((id: string, cambios: Partial<Turno>) => {
+    set({ turnos: estado.turnos.map((t) => (t.id === id ? { ...t, ...cambios } : t)) })
+  }, [])
+  const cerrarDia = useCallback((fecha: string, por: string) => {
+    set({ cierres: { ...estado.cierres, [fecha]: { ts: Date.now(), por } } })
+  }, [])
+  const reabrirDia = useCallback((fecha: string) => {
+    const c = { ...estado.cierres }
+    delete c[fecha]
+    set({ cierres: c })
+  }, [])
 
   return {
     turnos: e.turnos,
@@ -125,6 +158,10 @@ export function useAgenda() {
     cancelar,
     guardarProfesional,
     cambiarActivo,
+    cierres: e.cierres,
+    editarTurno,
+    cerrarDia,
+    reabrirDia,
   }
 }
 /** Alias usado por las pantallas de clienta. */
@@ -247,3 +284,59 @@ function sembrarDemo() {
   escribir(K_DEMO, true)
 }
 sembrarDemo()
+
+/* Cobros de ejemplo: los turnos de ejemplo que ya terminaron hoy figuran cobrados (o ausentes). */
+function sembrarCobrosDemo() {
+  const ahora = new Date()
+  const hoy = isoLocal(ahora)
+  if (leer<string>(K_COBROS_DEMO, '') === hoy) return
+  const min = ahora.getHours() * 60 + ahora.getMinutes()
+  const medios: MedioPago[] = ['efectivo', 'transferencia', 'transferencia', 'debito', 'credito']
+  set({
+    turnos: estado.turnos.map((t) => {
+      if (t.origen !== 'demo' || t.estado !== 'confirmado' || t.cobro || t.ausente) return t
+      if (t.fecha > hoy || (t.fecha === hoy && aMin(t.hora) + duracionDe(t) > min)) return t
+      const r = hash(t.id)
+      if (r % 13 === 0) return { ...t, ausente: true }
+      const precioBase = servicios.find((s) => s.id === t.servicioId)?.precio ?? 0
+      return { ...t, cobro: { monto: precioBase, medio: medios[r % medios.length], propina: r % 4 === 0 ? 1000 : 0, ts: Date.now() } }
+    }),
+  })
+  escribir(K_COBROS_DEMO, hoy)
+}
+sembrarCobrosDemo()
+
+/* ---------- caja ---------- */
+export interface Liquidacion {
+  profesional: Profesional
+  turnos: number
+  facturado: number
+  comision: number
+  propinas: number
+}
+
+export function resumenCaja(fecha: string, turnos: Turno[], personal: Profesional[]) {
+  const delDia = turnos.filter((t) => t.fecha === fecha && t.estado === 'confirmado')
+  const cobrados = delDia.filter((t) => t.cobro)
+  const ausentes = delDia.filter((t) => t.ausente)
+  const pendientes = delDia.filter((t) => !t.cobro && !t.ausente)
+  const total = cobrados.reduce((a, t) => a + t.cobro!.monto, 0)
+  const propinas = cobrados.reduce((a, t) => a + t.cobro!.propina, 0)
+  const porMedio = new Map<MedioPago, number>()
+  cobrados.forEach((t) => porMedio.set(t.cobro!.medio, (porMedio.get(t.cobro!.medio) ?? 0) + t.cobro!.monto + t.cobro!.propina))
+  const liquidacion: Liquidacion[] = personal
+    .map((p) => {
+      const suyos = cobrados.filter((t) => t.profesionalId === p.id)
+      const facturado = suyos.reduce((a, t) => a + t.cobro!.monto, 0)
+      return {
+        profesional: p,
+        turnos: suyos.length,
+        facturado,
+        comision: Math.round((facturado * (p.comision ?? COMISION_POR_DEFECTO)) / 100),
+        propinas: suyos.reduce((a, t) => a + t.cobro!.propina, 0),
+      }
+    })
+    .filter((l) => l.turnos > 0)
+  const comisiones = liquidacion.reduce((a, l) => a + l.comision, 0)
+  return { delDia, cobrados, ausentes, pendientes, total, propinas, porMedio, liquidacion, comisiones, neto: total - comisiones }
+}

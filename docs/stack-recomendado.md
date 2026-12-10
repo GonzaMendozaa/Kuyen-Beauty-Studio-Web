@@ -13,6 +13,13 @@ Sale del video de referencia "Base del proyecto y Tecnologías a Utilizar" (Stac
 
 Capas del sistema según la referencia: **clientas** (reservan desde el celular), **administradoras** (ven la agenda del día en vivo) y **recordatorios automáticos**.
 
+## Dos aplicaciones, dos links
+
+- **Web de clientas** (por ejemplo `kuyen.com.ar`): landing, reserva y "mis turnos". Sin login ni gestión.
+- **Panel del estudio** (por ejemplo `panel.kuyen.com.ar`): login con Supabase Auth; el rol (`duena` o `profesional`) sale de `usuarios_panel` y las políticas RLS limitan qué ve cada una. Ver `supabase/migrations/0002_caja_y_roles.sql`.
+
+En Vercel se publican como dos proyectos que apuntan al mismo repo (`VITE_APP=panel` para el panel), o como dos rutas de una app Next.js con middleware por subdominio.
+
 ## Estado actual del repo
 
 La v2 es un prototipo en React + Vite que ya replica toda la experiencia de la clienta. La lógica está aislada para migrar sin rehacer pantallas:

@@ -94,17 +94,27 @@ export interface Profesional {
   foto: string
   dias: number[] // días que trabaja: 0 = domingo … 6 = sábado
   activo: boolean
+  comision?: number // % de lo cobrado que se lleva la profesional
 }
 
 // Equipo inicial de ejemplo. Desde el panel del estudio se agregan, editan y dan de baja.
 export const profesionalesIniciales: Profesional[] = [
-  { id: 'sofia', nombre: 'Sofía', rol: 'Manicura y nail art', categorias: ['unas'], foto: unas, dias: [1, 2, 3, 4, 5], activo: true },
-  { id: 'valentina', nombre: 'Valentina', rol: 'Cosmetóloga', categorias: ['faciales', 'depilacion'], foto: facial, dias: [2, 3, 4, 5, 6], activo: true },
-  { id: 'camila', nombre: 'Camila', rol: 'Cejas, pestañas y depilación', categorias: ['cejas', 'depilacion'], foto: cejas, dias: [1, 3, 5, 6], activo: true },
-  { id: 'lucia', nombre: 'Lucía', rol: 'Uñas y pedicura spa', categorias: ['unas'], foto: pedicura, dias: [1, 2, 4, 5, 6], activo: true },
+  { id: 'sofia', comision: 40, nombre: 'Sofía', rol: 'Manicura y nail art', categorias: ['unas'], foto: unas, dias: [1, 2, 3, 4, 5], activo: true },
+  { id: 'valentina', comision: 45, nombre: 'Valentina', rol: 'Cosmetóloga', categorias: ['faciales', 'depilacion'], foto: facial, dias: [2, 3, 4, 5, 6], activo: true },
+  { id: 'camila', comision: 40, nombre: 'Camila', rol: 'Cejas, pestañas y depilación', categorias: ['cejas', 'depilacion'], foto: cejas, dias: [1, 3, 5, 6], activo: true },
+  { id: 'lucia', comision: 35, nombre: 'Lucía', rol: 'Uñas y pedicura spa', categorias: ['unas'], foto: pedicura, dias: [1, 2, 4, 5, 6], activo: true },
 ]
 
 export const fotoDeCategoria = (c: CategoriaId | undefined) => categorias.find((x) => x.id === c)?.foto ?? general
+
+export type MedioPago = 'efectivo' | 'transferencia' | 'debito' | 'credito'
+export const mediosPago: { id: MedioPago; nombre: string }[] = [
+  { id: 'efectivo', nombre: 'Efectivo' },
+  { id: 'transferencia', nombre: 'Transferencia' },
+  { id: 'debito', nombre: 'Débito' },
+  { id: 'credito', nombre: 'Crédito' },
+]
+export const COMISION_POR_DEFECTO = 40
 
 export const DIAS_RESERVABLES = 45
 export const PASO_MINUTOS = 30

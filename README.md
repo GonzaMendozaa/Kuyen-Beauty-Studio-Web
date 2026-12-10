@@ -9,11 +9,16 @@ Sitio del centro de estética Küyen (Villa Luzuriaga, Buenos Aires) con sistema
 - **Mis turnos** (`#mis-turnos`): turnos próximos, cancelación con confirmación e historial.
 - Al terminar de reservar, la clienta puede **volver a WhatsApp** o ir a la **web de Küyen** (landing).
 
-### Vista del estudio (`#admin`, link "Acceso equipo" en el pie)
+### Panel del estudio (aplicación aparte)
+
+La web de clientas y el panel son **dos aplicaciones con links distintos** que comparten el mismo código y datos. La landing no muestra nada de gestión.
+
+- **Ingreso por rol**: administración (ve todo) o profesional (solo su agenda).
 
 - **Agenda**: día por día, una columna por profesional con cada turno (clienta, servicio, horario), línea de "ahora", resumen del día (turnos, facturación estimada, próximo turno) y detalle del turno con WhatsApp de la clienta y cancelación.
 - **Disponibilidad de la semana**: cuánto de su jornada tiene ocupada cada profesional, día por día.
-- **Equipo (ABM)**: alta, edición y baja de profesionales con foto, especialidad, servicios que hace y días que trabaja. Lo que se cambia acá se refleja al instante en la reserva.
+- **Caja**: cobrar cada turno (monto, medio de pago, propina) o marcarlo ausente; totales por medio de pago; liquidación con la comisión de cada profesional y neto del estudio; **cierre del día** que bloquea los cobros y deja un resumen para copiar.
+- **Equipo (ABM)**: alta, edición y baja de profesionales con foto, especialidad, servicios que hace, días que trabaja y % de comisión. Lo que se cambia acá se refleja al instante en la reserva.
 
 Hoy no tiene login (prototipo); en producción va con Supabase Auth.
 
@@ -34,16 +39,18 @@ La disponibilidad se calcula según el horario de atención y la duración de ca
 
 ```bash
 npm install
-npm run dev          # servidor local en http://localhost:5173
-npm run build        # build de producción en dist/
-SINGLE=1 npx vite build --outDir dist-single   # un único index.html autocontenido (preview)
+npm run dev            # web de clientas en http://localhost:5173
+npm run dev:panel      # panel del estudio en http://localhost:5174
+npm run build          # producción: dist/web y dist/panel
+npm run preview:single # un index.html autocontenido por app (previews)
 ```
 
 ## Dónde se edita cada cosa
 
 - `src/data.ts`: servicios, precios, duraciones, horarios, preguntas frecuentes, número de WhatsApp.
 - `src/agenda.ts`: almacén de turnos y equipo, disponibilidad por profesional y agenda de ejemplo.
-- `src/pages/`: Inicio, Reservar, MisTurnos y Admin (panel del estudio).
+- `src/pages/`: web de clientas (Inicio, Reservar, MisTurnos).
+- `src/panel/`: panel del estudio (ingreso por rol, Agenda, Caja, Equipo).
 - `src/components/`: navegación, pie, marca (isotipo y logotipo en SVG).
 - `src/assets/img/`: fotos recortadas del moodboard de marca (provisorias).
 

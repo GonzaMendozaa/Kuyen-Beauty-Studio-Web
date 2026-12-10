@@ -9,7 +9,7 @@ const links: { href: string; label: string; ruta?: Ruta }[] = [
   { href: '#inicio', label: 'Inicio', ruta: 'inicio' },
   { href: '#servicios', label: 'Servicios' },
   { href: '#espacio', label: 'El espacio' },
-  { href: '#mis-turnos', label: 'Mis turnos', ruta: 'mis-turnos' },
+  { href: '#contacto', label: 'Horarios' },
 ]
 
 export function Nav({ ruta }: { ruta: Ruta }) {
